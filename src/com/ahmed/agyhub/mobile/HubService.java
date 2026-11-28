@@ -1,4 +1,4 @@
-package com.ahmed.antigravity;
+package com.ahmed.agyhub.mobile;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -29,10 +29,10 @@ import java.util.regex.Pattern;
 
 public class HubService extends Service {
 
-    public static final String ACTION_HUB_READY = "com.ahmed.antigravity.ACTION_HUB_READY";
-    public static final String ACTION_HUB_ERROR = "com.ahmed.antigravity.ACTION_HUB_ERROR";
-    public static final String ACTION_AUTH_URL = "com.ahmed.antigravity.ACTION_AUTH_URL";
-    public static final String ACTION_STOP = "com.ahmed.antigravity.ACTION_STOP";
+    public static final String ACTION_HUB_READY = "com.ahmed.agyhub.mobile.ACTION_HUB_READY";
+    public static final String ACTION_HUB_ERROR = "com.ahmed.agyhub.mobile.ACTION_HUB_ERROR";
+    public static final String ACTION_AUTH_URL = "com.ahmed.agyhub.mobile.ACTION_AUTH_URL";
+    public static final String ACTION_STOP = "com.ahmed.agyhub.mobile.ACTION_STOP";
 
     public static final String EXTRA_PORT = "port";
     public static final String EXTRA_MESSAGE = "message";
@@ -332,7 +332,7 @@ public class HubService extends Service {
         return builder
                 .setContentTitle("أنتي جرافيتي")
                 .setContentText(text)
-                .setSmallIcon(R.drawable.ic_launcher)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentIntent(openPi)
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(0, "إيقاف", stopPi).build())

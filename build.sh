@@ -52,8 +52,8 @@ echo "[3/7] Compiling Java sources..."
 javac -source 11 -target 11 -Xlint:-options \
   -classpath "$ANDROID_JAR" \
   -d build/classes \
-  build/gen/com/ahmed/antigravity/R.java \
-  src/com/ahmed/antigravity/*.java
+  build/gen/com/ahmed/agyhub/mobile/R.java \
+  src/com/ahmed/agyhub/mobile/*.java
 
 echo "[4/7] Translating bytecode to DEX with d8..."
 mapfile -t CLASS_FILES < <(find build/classes -name '*.class')
@@ -83,6 +83,9 @@ fi
 
 echo "[7/7] Signing APK with apksigner..."
 apksigner sign \
+  --v1-signing-enabled true \
+  --v2-signing-enabled true \
+  --v3-signing-enabled true \
   --ks build/debug.keystore \
   --ks-pass pass:android \
   --key-pass pass:android \

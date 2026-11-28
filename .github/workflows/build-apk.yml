@@ -30,8 +30,29 @@ jobs:
 
       - name: Build and sign APK
         run: |
-          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
-          ANDROID_JAR="$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -n 1)"
+          ANDROID_JAR=""
+          for api in 34 33 35 32 31; do
+            if [[ -f "$ANDROID_HOME/platforms/android-$api/android.jar" ]]; then
+              ANDROID_JAR="$ANDROID_HOME/platforms/android-$api/android.jar"
+              break
+            fi
+          done
+          if [[ -z "$ANDROID_JAR" ]]; then
+            ANDROID_JAR="$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -n 1)"
+          fi
+
+          BUILD_TOOLS=""
+          for ver in 34 33 35; do
+            cand="$(ls -d "$ANDROID_HOME"/build-tools/${ver}.* 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [[ -n "$cand" ]]; then
+              BUILD_TOOLS="$cand"
+              break
+            fi
+          done
+          if [[ -z "$BUILD_TOOLS" ]]; then
+            BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          fi
+
           echo "Using BUILD_TOOLS=$BUILD_TOOLS"
           echo "Using ANDROID_JAR=$ANDROID_JAR"
           export PATH="$BUILD_TOOLS:$PATH"
@@ -41,11 +62,21 @@ jobs:
 
       - name: Verify built APK
         run: |
-          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          BUILD_TOOLS=""
+          for ver in 34 33 35; do
+            cand="$(ls -d "$ANDROID_HOME"/build-tools/${ver}.* 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [[ -n "$cand" ]]; then
+              BUILD_TOOLS="$cand"
+              break
+            fi
+          done
+          if [[ -z "$BUILD_TOOLS" ]]; then
+            BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          fi
           export PATH="$BUILD_TOOLS:$PATH"
           apksigner verify --verbose dist/Antigravity-MVP.apk
           aapt2 dump badging dist/Antigravity-MVP.apk | head -n 30
-          unzip -l dist/Antigravity-MVP.apk | grep -E 'classes\.dex|libantigravity\.so|a11y_fix\.js|AndroidManifest\.xml'
+          unzip -l dist/Antigravity-MVP.apk | grep -E 'classes\.dex|libantigravity\.so|a11y_fix\.js|AndroidManifest\.xml|ic_launcher\.png'
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -57,10 +88,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v0.1.0-mvp >/dev/null 2>&1; then
-            gh release upload v0.1.0-mvp dist/Antigravity-MVP.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.1.apk
+          if gh release view v0.1.1-mvp >/dev/null 2>&1; then
+            gh release upload v0.1.1-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.1.apk --clobber
           else
-            gh release create v0.1.0-mvp dist/Antigravity-MVP.apk \
-              --title "Antigravity Mobile MVP v0.1.0" \
-              --notes "Automated GitHub Actions APK build"
+            gh release create v0.1.1-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.1.apk \
+              --title "Antigravity Mobile MVP v0.1.1" \
+              --notes "Android 12 compatible build (API 34 SDK, v1+v2+v3 signing, PNG icon, unique package ID)"
           fi
