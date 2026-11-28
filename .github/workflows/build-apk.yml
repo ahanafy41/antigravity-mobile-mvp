@@ -1,0 +1,66 @@
+name: Build Antigravity MVP APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download native Antigravity binary
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p build
+          gh release download binary-assets -p libantigravity.so.gz -D build
+          gunzip -f build/libantigravity.so.gz
+          chmod +x build/libantigravity.so
+
+      - name: Build and sign APK
+        run: |
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          ANDROID_JAR="$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -n 1)"
+          echo "Using BUILD_TOOLS=$BUILD_TOOLS"
+          echo "Using ANDROID_JAR=$ANDROID_JAR"
+          export PATH="$BUILD_TOOLS:$PATH"
+          export ANDROID_JAR
+          export ANTIGRAVITY_BIN="$PWD/build/libantigravity.so"
+          ./build.sh
+
+      - name: Verify built APK
+        run: |
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          export PATH="$BUILD_TOOLS:$PATH"
+          apksigner verify --verbose dist/Antigravity-MVP.apk
+          aapt2 dump badging dist/Antigravity-MVP.apk | head -n 30
+          unzip -l dist/Antigravity-MVP.apk | grep -E 'classes\.dex|libantigravity\.so|a11y_fix\.js|AndroidManifest\.xml'
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Antigravity-MVP-APK
+          path: dist/Antigravity-MVP.apk
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v0.1.0-mvp >/dev/null 2>&1; then
+            gh release upload v0.1.0-mvp dist/Antigravity-MVP.apk --clobber
+          else
+            gh release create v0.1.0-mvp dist/Antigravity-MVP.apk \
+              --title "Antigravity Mobile MVP v0.1.0" \
+              --notes "Automated GitHub Actions APK build"
+          fi

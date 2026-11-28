@@ -1,0 +1,6 @@
+build/
+dist/
+*.apk
+*.keystore
+*.so
+*.gz
