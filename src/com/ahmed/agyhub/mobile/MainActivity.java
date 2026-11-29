@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
     private TextView statusText;
     private WebView webView;
     private String a11yScript;
-    private int loadedPort = -1;
+    private String loadedUrl = null;
 
     private volatile String cachedMainJsUrl = null;
     private volatile byte[] cachedMainJsBytes = null;
@@ -62,9 +62,13 @@ public class MainActivity extends Activity {
             if (intent == null || intent.getAction() == null) return;
             String action = intent.getAction();
             if (HubService.ACTION_HUB_READY.equals(action)) {
+                String url = intent.getStringExtra(HubService.EXTRA_URL);
                 int port = intent.getIntExtra(HubService.EXTRA_PORT, -1);
-                if (port > 0) {
-                    loadHubIfNeeded(port);
+                if (url == null && port > 0) {
+                    url = "http://127.0.0.1:" + port + "/";
+                }
+                if (url != null) {
+                    loadHubIfNeeded(url);
                 }
             } else if (HubService.ACTION_HUB_ERROR.equals(action)) {
                 String msg = intent.getStringExtra(HubService.EXTRA_MESSAGE);
@@ -89,8 +93,8 @@ public class MainActivity extends Activity {
         registerHubReceiver();
         startHubService();
 
-        if (HubService.isRunning()) {
-            loadHubIfNeeded(HubService.activePort);
+        if (HubService.isRunning() && HubService.activeUrl != null) {
+            loadHubIfNeeded(HubService.activeUrl);
         }
     }
 
@@ -131,11 +135,11 @@ public class MainActivity extends Activity {
 
         Button reloadBtn = makeBarButton("تحديث", "تحديث الصفحة", minTouch, "#334155");
         reloadBtn.setOnClickListener(v -> {
-            if (loadedPort > 0) {
+            if (loadedUrl != null) {
                 webView.reload();
                 updateStatus("جاري تحديث الصفحة...");
-            } else if (HubService.isRunning()) {
-                loadHubIfNeeded(HubService.activePort);
+            } else if (HubService.isRunning() && HubService.activeUrl != null) {
+                loadHubIfNeeded(HubService.activeUrl);
             } else {
                 startHubService();
                 updateStatus("جاري إعادة تشغيل الخادم...");
@@ -244,12 +248,12 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void loadHubIfNeeded(int port) {
-        if (loadedPort == port && webView.getUrl() != null) {
+    private void loadHubIfNeeded(String hubUrl) {
+        if (hubUrl == null) return;
+        if (hubUrl.equals(loadedUrl) && webView.getUrl() != null) {
             return;
         }
-        loadedPort = port;
-        String hubUrl = "http://127.0.0.1:" + port + "/";
+        loadedUrl = hubUrl;
         updateStatus("تم الاتصال بالخادم، جاري تحميل الواجهة...");
         webView.loadUrl(hubUrl);
     }
@@ -262,6 +266,10 @@ public class MainActivity extends Activity {
         });
     }
 
+    private boolean isLocalHost(String host) {
+        return "127.0.0.1".equals(host) || "localhost".equalsIgnoreCase(host);
+    }
+
     private boolean isExternalUrl(Uri uri) {
         if (uri == null) return false;
         String scheme = uri.getScheme();
@@ -270,7 +278,7 @@ public class MainActivity extends Activity {
         }
         String host = uri.getHost();
         if (host == null) return false;
-        return !"127.0.0.1".equals(host) && !"localhost".equalsIgnoreCase(host);
+        return !isLocalHost(host);
     }
 
     private void openInCustomTab(String url) {
@@ -332,7 +340,7 @@ public class MainActivity extends Activity {
                 return null;
             }
             Uri uri = request.getUrl();
-            if (uri == null || !"127.0.0.1".equals(uri.getHost()) || !"/main.js".equals(uri.getPath())) {
+            if (uri == null || !isLocalHost(uri.getHost()) || !"/main.js".equals(uri.getPath())) {
                 return null;
             }
 
@@ -402,7 +410,7 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
-            if (url != null && url.startsWith("http://127.0.0.1:")) {
+            if (url != null && (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:"))) {
                 if (a11yScript != null && !a11yScript.isEmpty()) {
                     view.evaluateJavascript(a11yScript, null);
                 }

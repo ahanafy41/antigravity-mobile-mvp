@@ -43,11 +43,15 @@ public class HubService extends Service {
     private static final int PORT_START = 4410;
     private static final int PORT_END = 4430;
     private static final long MAX_LOG_BYTES = 512 * 1024;
+
     private static final Pattern GOOGLE_AUTH_PATTERN =
             Pattern.compile("https://accounts\\.google\\.com/[^\\s\"'<>)]+");
+    private static final Pattern HUB_TOKEN_URL_PATTERN =
+            Pattern.compile("http://(?:localhost|127\\.0\\.0\\.1):(\\d+)/#t=[a-fA-F0-9]+");
 
     public static volatile boolean running = false;
     public static volatile int activePort = -1;
+    public static volatile String activeUrl = null;
 
     private volatile boolean stopping = false;
     private volatile Process hubProcess;
@@ -56,7 +60,7 @@ public class HubService extends Service {
     private final Deque<String> recentLines = new ArrayDeque<>(40);
 
     public static boolean isRunning() {
-        return running && activePort > 0;
+        return running && activePort > 0 && activeUrl != null;
     }
 
     @Override
@@ -82,7 +86,7 @@ public class HubService extends Service {
         if (hubProcess == null || !isProcessAlive(hubProcess)) {
             startHubProcess();
         } else if (isRunning()) {
-            sendReadyBroadcast(activePort);
+            sendReadyBroadcast(activePort, activeUrl);
         }
 
         return START_STICKY;
@@ -92,6 +96,7 @@ public class HubService extends Service {
         stopping = false;
         running = false;
         activePort = -1;
+        activeUrl = null;
 
         new Thread(() -> {
             File bin = new File(getApplicationInfo().nativeLibraryDir, "libantigravity.so");
@@ -128,18 +133,28 @@ public class HubService extends Service {
                 );
                 pb.directory(homeDir);
                 pb.redirectErrorStream(true);
+                File devNull = new File("/dev/null");
+                if (devNull.exists()) {
+                    pb.redirectInput(ProcessBuilder.Redirect.from(devNull));
+                }
 
                 Map<String, String> env = pb.environment();
                 env.put("HOME", homeDir.getAbsolutePath());
                 env.put("TMPDIR", cacheDir.getAbsolutePath());
                 env.put("USER", "android");
                 env.put("TZ", TimeZone.getDefault().getID());
+                env.put("AGY_ENABLE_HUB", "1");
+                env.put("NODE_OPTIONS", "--dns-result-order=ipv4first");
                 env.put("PATH", binDir.getAbsolutePath() + ":/system/bin:/vendor/bin");
 
                 Process proc = pb.start();
+                try {
+                    proc.getOutputStream().close();
+                } catch (IOException ignored) {
+                }
                 hubProcess = proc;
 
-                startLogReader(proc);
+                startLogReader(proc, port);
                 startReadinessPoller(proc, port);
             } catch (Exception e) {
                 sendErrorBroadcast("فشل تشغيل الخادم: " + e.getMessage());
@@ -148,7 +163,7 @@ public class HubService extends Service {
         }, "agy-hub-launcher").start();
     }
 
-    private void startLogReader(Process proc) {
+    private void startLogReader(Process proc, int expectedPort) {
         logThread = new Thread(() -> {
             File logFile = new File(getFilesDir(), "hub.log");
             if (logFile.exists() && logFile.length() > MAX_LOG_BYTES) {
@@ -173,9 +188,25 @@ public class HubService extends Service {
                         recentLines.addLast(line);
                     }
 
-                    Matcher m = GOOGLE_AUTH_PATTERN.matcher(line);
-                    if (m.find()) {
-                        String authUrl = m.group();
+                    Matcher tokenMatcher = HUB_TOKEN_URL_PATTERN.matcher(line);
+                    if (tokenMatcher.find()) {
+                        String rawUrl = tokenMatcher.group();
+                        String normalizedUrl = rawUrl.replace("http://localhost:", "http://127.0.0.1:");
+                        int detectedPort = expectedPort;
+                        try {
+                            detectedPort = Integer.parseInt(tokenMatcher.group(1));
+                        } catch (NumberFormatException ignored) {
+                        }
+                        activePort = detectedPort;
+                        activeUrl = normalizedUrl;
+                        running = true;
+                        updateNotification("خادم أنتي جرافيتي يعمل على منفذ " + detectedPort);
+                        sendReadyBroadcast(detectedPort, normalizedUrl);
+                    }
+
+                    Matcher authMatcher = GOOGLE_AUTH_PATTERN.matcher(line);
+                    if (authMatcher.find()) {
+                        String authUrl = authMatcher.group();
                         sendAuthUrlBroadcast(authUrl);
                     }
                 }
@@ -188,7 +219,12 @@ public class HubService extends Service {
     private void startReadinessPoller(Process proc, int port) {
         pollThread = new Thread(() -> {
             String probeUrl = "http://127.0.0.1:" + port + "/";
-            for (int attempt = 0; attempt < 100 && !stopping; attempt++) {
+            int httpOkTicks = 0;
+
+            for (int attempt = 0; attempt < 150 && !stopping; attempt++) {
+                if (isRunning()) {
+                    return;
+                }
                 if (!isProcessAlive(proc)) {
                     String tail = getRecentLogTail();
                     sendErrorBroadcast("توقف الخادم قبل البدء" + (tail.isEmpty() ? "" : ": " + tail));
@@ -203,12 +239,20 @@ public class HubService extends Service {
                     conn.setReadTimeout(500);
                     conn.setRequestMethod("GET");
                     int code = conn.getResponseCode();
-                    if (code > 0) {
-                        activePort = port;
-                        running = true;
-                        updateNotification("خادم أنتي جرافيتي يعمل على منفذ " + port);
-                        sendReadyBroadcast(port);
-                        return;
+                    if (code >= 200 && code < 400) {
+                        httpOkTicks++;
+                        // Wait briefly for the #t= token line in stdout; fall back if none appears
+                        if (activeUrl != null) {
+                            return;
+                        }
+                        if (httpOkTicks >= 10) {
+                            activePort = port;
+                            activeUrl = probeUrl;
+                            running = true;
+                            updateNotification("خادم أنتي جرافيتي يعمل على منفذ " + port);
+                            sendReadyBroadcast(port, probeUrl);
+                            return;
+                        }
                     }
                 } catch (IOException ignored) {
                 } finally {
@@ -224,8 +268,10 @@ public class HubService extends Service {
                 }
             }
 
-            if (!stopping) {
-                sendErrorBroadcast("انتهت مهلة انتظار الخادم على المنفذ " + port);
+            if (!stopping && !isRunning()) {
+                String tail = getRecentLogTail();
+                sendErrorBroadcast("انتهت مهلة انتظار الخادم على المنفذ " + port
+                        + (tail.isEmpty() ? "" : " | " + tail));
                 stopSelf();
             }
         }, "agy-hub-poll");
@@ -268,10 +314,11 @@ public class HubService extends Service {
         }
     }
 
-    private void sendReadyBroadcast(int port) {
+    private void sendReadyBroadcast(int port, String url) {
         Intent i = new Intent(ACTION_HUB_READY);
         i.setPackage(getPackageName());
         i.putExtra(EXTRA_PORT, port);
+        i.putExtra(EXTRA_URL, url);
         sendBroadcast(i);
     }
 
@@ -344,6 +391,7 @@ public class HubService extends Service {
         stopping = true;
         running = false;
         activePort = -1;
+        activeUrl = null;
 
         Process proc = hubProcess;
         hubProcess = null;

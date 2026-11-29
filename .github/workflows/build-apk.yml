@@ -19,6 +19,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Restore persistent signing keystore
+        if: ${{ secrets.KEYSTORE_B64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          mkdir -p build
+          printf '%s' "$KEYSTORE_B64" | base64 -d > build/debug.keystore
+
       - name: Download native Antigravity binary
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -88,11 +96,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.1.apk
-          if gh release view v0.1.1-mvp >/dev/null 2>&1; then
-            gh release upload v0.1.1-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.1.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.2.apk
+          if gh release view v0.1.2-mvp >/dev/null 2>&1; then
+            gh release upload v0.1.2-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.2.apk --clobber
           else
-            gh release create v0.1.1-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.1.apk \
-              --title "Antigravity Mobile MVP v0.1.1" \
-              --notes "Android 12 compatible build (API 34 SDK, v1+v2+v3 signing, PNG icon, unique package ID)"
+            gh release create v0.1.2-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.2.apk \
+              --title "Antigravity Mobile MVP v0.1.2" \
+              --notes "Fix Hub startup: AGY_ENABLE_HUB=1, /dev/null stdin, auto #t= token URL, persistent signing key"
           fi
