@@ -33,10 +33,12 @@ public class HubService extends Service {
     public static final String ACTION_HUB_ERROR = "com.ahmed.agyhub.mobile.ACTION_HUB_ERROR";
     public static final String ACTION_AUTH_URL = "com.ahmed.agyhub.mobile.ACTION_AUTH_URL";
     public static final String ACTION_STOP = "com.ahmed.agyhub.mobile.ACTION_STOP";
+    public static final String ACTION_RESTART = "com.ahmed.agyhub.mobile.ACTION_RESTART";
 
     public static final String EXTRA_PORT = "port";
     public static final String EXTRA_MESSAGE = "message";
     public static final String EXTRA_URL = "url";
+    public static final String EXTRA_LINUX_MODE = "linux_mode";
 
     private static final String CHANNEL_ID = "agy_hub_channel";
     private static final int NOTIF_ID = 4410;
@@ -52,6 +54,7 @@ public class HubService extends Service {
     public static volatile boolean running = false;
     public static volatile int activePort = -1;
     public static volatile String activeUrl = null;
+    public static volatile boolean runningInDebian = false;
 
     private volatile boolean stopping = false;
     private volatile Process hubProcess;
@@ -83,13 +86,42 @@ public class HubService extends Service {
             startForeground(NOTIF_ID, notif);
         }
 
+        if (intent != null && ACTION_RESTART.equals(intent.getAction())) {
+            stopCurrentProcess();
+            startHubProcess();
+            return START_STICKY;
+        }
+
         if (hubProcess == null || !isProcessAlive(hubProcess)) {
             startHubProcess();
         } else if (isRunning()) {
-            sendReadyBroadcast(activePort, activeUrl);
+            sendReadyBroadcast(activePort, activeUrl, runningInDebian);
         }
 
         return START_STICKY;
+    }
+
+    private void stopCurrentProcess() {
+        stopping = true;
+        running = false;
+        activePort = -1;
+        activeUrl = null;
+        runningInDebian = false;
+
+        Process proc = hubProcess;
+        hubProcess = null;
+        if (proc != null) {
+            proc.destroy();
+            try {
+                Thread.sleep(150);
+            } catch (InterruptedException ignored) {
+            }
+            if (isProcessAlive(proc)) {
+                proc.destroyForcibly();
+            }
+        }
+        if (pollThread != null) pollThread.interrupt();
+        if (logThread != null) logThread.interrupt();
     }
 
     private void startHubProcess() {
@@ -117,35 +149,51 @@ public class HubService extends Service {
                 return;
             }
 
-            File homeDir = getFilesDir();
-            File cacheDir = getCacheDir();
-            File binDir = new File(homeDir, "bin");
-            if (!binDir.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                binDir.mkdirs();
-            }
+            boolean useDebian = LinuxEnv.isInstalled(this) && LinuxEnv.hasProotBinary(this);
+            runningInDebian = useDebian;
 
             try {
-                ProcessBuilder pb = new ProcessBuilder(
-                        bin.getAbsolutePath(),
-                        "--hub",
-                        "--hub-port=" + port
-                );
-                pb.directory(homeDir);
-                pb.redirectErrorStream(true);
+                ProcessBuilder pb;
+                if (useDebian) {
+                    pb = LinuxEnv.buildProotProcess(
+                            this,
+                            "/root/workspace",
+                            bin.getAbsolutePath(),
+                            "--hub",
+                            "--hub-port=" + port
+                    );
+                    Map<String, String> env = pb.environment();
+                    env.put("AGY_ENABLE_HUB", "1");
+                    env.put("NODE_OPTIONS", "--dns-result-order=ipv4first");
+                } else {
+                    File homeDir = getFilesDir();
+                    File cacheDir = getCacheDir();
+                    File binDir = new File(homeDir, "bin");
+                    if (!binDir.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        binDir.mkdirs();
+                    }
+                    pb = new ProcessBuilder(
+                            bin.getAbsolutePath(),
+                            "--hub",
+                            "--hub-port=" + port
+                    );
+                    pb.directory(homeDir);
+                    pb.redirectErrorStream(true);
+                    Map<String, String> env = pb.environment();
+                    env.put("HOME", homeDir.getAbsolutePath());
+                    env.put("TMPDIR", cacheDir.getAbsolutePath());
+                    env.put("USER", "android");
+                    env.put("TZ", TimeZone.getDefault().getID());
+                    env.put("AGY_ENABLE_HUB", "1");
+                    env.put("NODE_OPTIONS", "--dns-result-order=ipv4first");
+                    env.put("PATH", binDir.getAbsolutePath() + ":/system/bin:/vendor/bin");
+                }
+
                 File devNull = new File("/dev/null");
                 if (devNull.exists()) {
                     pb.redirectInput(ProcessBuilder.Redirect.from(devNull));
                 }
-
-                Map<String, String> env = pb.environment();
-                env.put("HOME", homeDir.getAbsolutePath());
-                env.put("TMPDIR", cacheDir.getAbsolutePath());
-                env.put("USER", "android");
-                env.put("TZ", TimeZone.getDefault().getID());
-                env.put("AGY_ENABLE_HUB", "1");
-                env.put("NODE_OPTIONS", "--dns-result-order=ipv4first");
-                env.put("PATH", binDir.getAbsolutePath() + ":/system/bin:/vendor/bin");
 
                 Process proc = pb.start();
                 try {
@@ -154,8 +202,8 @@ public class HubService extends Service {
                 }
                 hubProcess = proc;
 
-                startLogReader(proc, port);
-                startReadinessPoller(proc, port);
+                startLogReader(proc, port, useDebian);
+                startReadinessPoller(proc, port, useDebian);
             } catch (Exception e) {
                 sendErrorBroadcast("فشل تشغيل الخادم: " + e.getMessage());
                 stopSelf();
@@ -163,7 +211,7 @@ public class HubService extends Service {
         }, "agy-hub-launcher").start();
     }
 
-    private void startLogReader(Process proc, int expectedPort) {
+    private void startLogReader(Process proc, int expectedPort, boolean useDebian) {
         logThread = new Thread(() -> {
             File logFile = new File(getFilesDir(), "hub.log");
             if (logFile.exists() && logFile.length() > MAX_LOG_BYTES) {
@@ -200,8 +248,9 @@ public class HubService extends Service {
                         activePort = detectedPort;
                         activeUrl = normalizedUrl;
                         running = true;
-                        updateNotification("خادم أنتي جرافيتي يعمل على منفذ " + detectedPort);
-                        sendReadyBroadcast(detectedPort, normalizedUrl);
+                        String modeLabel = useDebian ? "بيئة Debian لينكس" : "الوضع الأساسي";
+                        updateNotification("أنتي جرافيتي يعمل (" + modeLabel + ") منفذ " + detectedPort);
+                        sendReadyBroadcast(detectedPort, normalizedUrl, useDebian);
                     }
 
                     Matcher authMatcher = GOOGLE_AUTH_PATTERN.matcher(line);
@@ -216,7 +265,7 @@ public class HubService extends Service {
         logThread.start();
     }
 
-    private void startReadinessPoller(Process proc, int port) {
+    private void startReadinessPoller(Process proc, int port, boolean useDebian) {
         pollThread = new Thread(() -> {
             String probeUrl = "http://127.0.0.1:" + port + "/";
             int httpOkTicks = 0;
@@ -241,7 +290,6 @@ public class HubService extends Service {
                     int code = conn.getResponseCode();
                     if (code >= 200 && code < 400) {
                         httpOkTicks++;
-                        // Wait briefly for the #t= token line in stdout; fall back if none appears
                         if (activeUrl != null) {
                             return;
                         }
@@ -249,8 +297,9 @@ public class HubService extends Service {
                             activePort = port;
                             activeUrl = probeUrl;
                             running = true;
-                            updateNotification("خادم أنتي جرافيتي يعمل على منفذ " + port);
-                            sendReadyBroadcast(port, probeUrl);
+                            String modeLabel = useDebian ? "بيئة Debian لينكس" : "الوضع الأساسي";
+                            updateNotification("أنتي جرافيتي يعمل (" + modeLabel + ") منفذ " + port);
+                            sendReadyBroadcast(port, probeUrl, useDebian);
                             return;
                         }
                     }
@@ -314,11 +363,12 @@ public class HubService extends Service {
         }
     }
 
-    private void sendReadyBroadcast(int port, String url) {
+    private void sendReadyBroadcast(int port, String url, boolean linuxMode) {
         Intent i = new Intent(ACTION_HUB_READY);
         i.setPackage(getPackageName());
         i.putExtra(EXTRA_PORT, port);
         i.putExtra(EXTRA_URL, url);
+        i.putExtra(EXTRA_LINUX_MODE, linuxMode);
         sendBroadcast(i);
     }
 
@@ -388,30 +438,7 @@ public class HubService extends Service {
 
     @Override
     public void onDestroy() {
-        stopping = true;
-        running = false;
-        activePort = -1;
-        activeUrl = null;
-
-        Process proc = hubProcess;
-        hubProcess = null;
-        if (proc != null) {
-            proc.destroy();
-            try {
-                Thread.sleep(150);
-            } catch (InterruptedException ignored) {
-            }
-            if (isProcessAlive(proc)) {
-                proc.destroyForcibly();
-            }
-        }
-
-        if (pollThread != null) {
-            pollThread.interrupt();
-        }
-        if (logThread != null) {
-            logThread.interrupt();
-        }
+        stopCurrentProcess();
         super.onDestroy();
     }
 

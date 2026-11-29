@@ -19,6 +19,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Install patchelf
+        run: sudo apt-get update && sudo apt-get install -y patchelf
+
       - name: Restore persistent signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -28,14 +31,25 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 -d > build/debug.keystore
           fi
 
-      - name: Download native Antigravity binary
+      - name: Download native Antigravity and proot/xz bundles
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p build
+          mkdir -p build/extra_libs
           gh release download binary-assets -p libantigravity.so.gz -D build
           gunzip -f build/libantigravity.so.gz
           chmod +x build/libantigravity.so
+
+          gh release download binary-assets -p proot-bundle.tar.gz -D build
+          tar -xzf build/proot-bundle.tar.gz -C build/extra_libs
+          rm -f build/proot-bundle.tar.gz
+
+          patchelf --replace-needed libtalloc.so.2 libtalloc.so --set-rpath '$ORIGIN' build/extra_libs/libproot.so
+          patchelf --replace-needed liblzma.so.5 liblzma.so --set-rpath '$ORIGIN' build/extra_libs/libxz.so
+          patchelf --set-rpath '$ORIGIN' build/extra_libs/libtalloc.so
+          patchelf --set-rpath '$ORIGIN' build/extra_libs/libandroid-shmem.so
+          patchelf --set-rpath '$ORIGIN' build/extra_libs/liblzma.so
+          ls -lh build/extra_libs/
 
       - name: Build and sign APK
         run: |
@@ -67,6 +81,7 @@ jobs:
           export PATH="$BUILD_TOOLS:$PATH"
           export ANDROID_JAR
           export ANTIGRAVITY_BIN="$PWD/build/libantigravity.so"
+          export EXTRA_LIBS_DIR="$PWD/build/extra_libs"
           ./build.sh
 
       - name: Verify built APK
@@ -84,8 +99,8 @@ jobs:
           fi
           export PATH="$BUILD_TOOLS:$PATH"
           apksigner verify --verbose dist/Antigravity-MVP.apk
-          aapt2 dump badging dist/Antigravity-MVP.apk | head -n 30
-          unzip -l dist/Antigravity-MVP.apk | grep -E 'classes\.dex|libantigravity\.so|a11y_fix\.js|AndroidManifest\.xml|ic_launcher\.png'
+          aapt2 dump badging dist/Antigravity-MVP.apk | head -n 35
+          unzip -l dist/Antigravity-MVP.apk | grep -E 'classes\.dex|lib/.*\.so|a11y_fix\.js|AndroidManifest\.xml|ic_launcher\.png'
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -97,11 +112,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.2.apk
-          if gh release view v0.1.2-mvp >/dev/null 2>&1; then
-            gh release upload v0.1.2-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.2.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.2.0.apk
+          if gh release view v0.2.0 >/dev/null 2>&1; then
+            gh release upload v0.2.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.2.0.apk --clobber
           else
-            gh release create v0.1.2-mvp dist/Antigravity-MVP.apk dist/Antigravity-MVP-v0.1.2.apk \
-              --title "Antigravity Mobile MVP v0.1.2" \
-              --notes "Fix Hub startup: AGY_ENABLE_HUB=1, /dev/null stdin, auto #t= token URL, persistent signing key"
+            gh release create v0.2.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.2.0.apk \
+              --title "Antigravity Mobile v0.2.0" \
+              --notes "Full Debian ARM64 Linux via proot, 3-tab accessible UI (Hub + Terminal + Settings), startup microphone permission + WebView audio capture"
           fi

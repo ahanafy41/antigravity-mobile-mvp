@@ -5,22 +5,30 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Message;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -28,29 +36,81 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class MainActivity extends Activity {
 
-    private static final int REQ_NOTIF_PERM = 1001;
+    private static final int REQ_STARTUP_PERMS = 1001;
+    private static final int REQ_MIC_FOR_WEB = 1002;
+    private static final int REQ_STORAGE_LEGACY = 1003;
+
     private static final String MAIN_JS_OLD = "if(!c&&d.current.size===0)return f.current=a;";
     private static final String MAIN_JS_NEW = "return a;";
 
-    private TextView statusText;
+    private static final int COLOR_BG = Color.parseColor("#0F172A");
+    private static final int COLOR_SURFACE = Color.parseColor("#1E293B");
+    private static final int COLOR_BTN = Color.parseColor("#334155");
+    private static final int COLOR_PRIMARY = Color.parseColor("#2563EB");
+    private static final int COLOR_DANGER = Color.parseColor("#991B1B");
+    private static final int COLOR_SUCCESS = Color.parseColor("#166534");
+    private static final int COLOR_TEXT = Color.parseColor("#F8FAFC");
+    private static final int COLOR_MUTED = Color.parseColor("#CBD5E1");
+
+    // Top Tabs
+    private Button tabHubBtn;
+    private Button tabTermBtn;
+    private Button tabSettingsBtn;
+    private View hubPane;
+    private View termPane;
+    private View settingsPane;
+
+    // Tab 1: Hub
+    private TextView hubStatusText;
     private WebView webView;
     private String a11yScript;
     private String loadedUrl = null;
+    private PermissionRequest pendingWebPermissionRequest = null;
+
+    // Tab 2: Accessible Terminal
+    private TextView termStatusText;
+    private ScrollView termScroll;
+    private TextView termOutputText;
+    private EditText termInput;
+    private final StringBuilder termBuffer = new StringBuilder();
+    private volatile Process activeTermProcess = null;
+
+    // Tab 3: Settings & Linux Manager
+    private TextView envSummaryText;
+    private TextView envLiveStatusText;
+    private Button installDebianBtn;
+    private Button micPermBtn;
+    private Button storagePermBtn;
+    private Button batteryPermBtn;
+    private TextView logViewerText;
+    private volatile boolean envTaskBusy = false;
 
     private volatile String cachedMainJsUrl = null;
     private volatile byte[] cachedMainJsBytes = null;
@@ -64,15 +124,18 @@ public class MainActivity extends Activity {
             if (HubService.ACTION_HUB_READY.equals(action)) {
                 String url = intent.getStringExtra(HubService.EXTRA_URL);
                 int port = intent.getIntExtra(HubService.EXTRA_PORT, -1);
+                boolean linuxMode = intent.getBooleanExtra(HubService.EXTRA_LINUX_MODE, false);
                 if (url == null && port > 0) {
                     url = "http://127.0.0.1:" + port + "/";
                 }
                 if (url != null) {
-                    loadHubIfNeeded(url);
+                    loadHubIfNeeded(url, linuxMode);
                 }
+                refreshSettingsState();
             } else if (HubService.ACTION_HUB_ERROR.equals(action)) {
                 String msg = intent.getStringExtra(HubService.EXTRA_MESSAGE);
-                updateStatus("خطأ: " + (msg != null ? msg : "تعذر تشغيل الخادم"));
+                updateHubStatus("خطأ: " + (msg != null ? msg : "تعذر تشغيل الخادم"));
+                refreshSettingsState();
             } else if (HubService.ACTION_AUTH_URL.equals(action)) {
                 String url = intent.getStringExtra(HubService.EXTRA_URL);
                 if (url != null && !url.equals(lastOpenedAuthUrl)) {
@@ -89,82 +152,116 @@ public class MainActivity extends Activity {
 
         a11yScript = readAssetText("a11y_fix.js");
         buildUi();
-        requestNotificationPermissionIfNeeded();
+        requestStartupPermissions();
         registerHubReceiver();
-        startHubService();
+        startHubService(false);
 
         if (HubService.isRunning() && HubService.activeUrl != null) {
-            loadHubIfNeeded(HubService.activeUrl);
+            loadHubIfNeeded(HubService.activeUrl, HubService.runningInDebian);
         }
+        refreshSettingsState();
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshSettingsState();
+    }
+
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0F172A"));
+        root.setBackgroundColor(COLOR_BG);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        int pad6 = dp(6);
-        int minTouch = dp(48);
+        // 3-tab navigation bar
+        LinearLayout tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setBackgroundColor(COLOR_SURFACE);
+        tabBar.setPadding(dp(4), dp(4), dp(4), dp(4));
 
-        LinearLayout topBar = new LinearLayout(this);
-        topBar.setOrientation(LinearLayout.HORIZONTAL);
-        topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setBackgroundColor(Color.parseColor("#1E293B"));
-        topBar.setPadding(pad6, pad6, pad6, pad6);
-        topBar.setMinimumHeight(dp(52));
+        tabHubBtn = makeTabButton("أنتي جرافيتي", "تبويب واجهة أنتي جرافيتي الرئيسية");
+        tabTermBtn = makeTabButton("التيرمينال", "تبويب تيرمينال لينكس");
+        tabSettingsBtn = makeTabButton("الإعدادات", "تبويب إعدادات بيئة لينكس والأدوات والصلاحيات");
 
-        statusText = new TextView(this);
-        statusText.setText("جاري تشغيل خادم أنتي جرافيتي...");
-        statusText.setTextColor(Color.parseColor("#F8FAFC"));
-        statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        statusText.setMaxLines(2);
-        statusText.setEllipsize(TextUtils.TruncateAt.END);
-        statusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
+        tabHubBtn.setOnClickListener(v -> selectTab(0));
+        tabTermBtn.setOnClickListener(v -> selectTab(1));
+        tabSettingsBtn.setOnClickListener(v -> selectTab(2));
+
+        tabBar.addView(tabHubBtn);
+        tabBar.addView(tabTermBtn);
+        tabBar.addView(tabSettingsBtn);
+        root.addView(tabBar);
+
+        FrameLayout content = new FrameLayout(this);
+        content.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ));
+
+        hubPane = buildHubPane();
+        termPane = buildTerminalPane();
+        settingsPane = buildSettingsPane();
+
+        content.addView(hubPane);
+        content.addView(termPane);
+        content.addView(settingsPane);
+        root.addView(content);
+
+        setContentView(root);
+        selectTab(0);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private View buildHubPane() {
+        LinearLayout pane = new LinearLayout(this);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        LinearLayout statusBar = new LinearLayout(this);
+        statusBar.setOrientation(LinearLayout.HORIZONTAL);
+        statusBar.setGravity(Gravity.CENTER_VERTICAL);
+        statusBar.setBackgroundColor(Color.parseColor("#162033"));
+        statusBar.setPadding(dp(8), dp(4), dp(8), dp(4));
+
+        hubStatusText = new TextView(this);
+        hubStatusText.setText("جاري تشغيل خادم أنتي جرافيتي...");
+        hubStatusText.setTextColor(COLOR_TEXT);
+        hubStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        hubStatusText.setMaxLines(2);
+        hubStatusText.setEllipsize(TextUtils.TruncateAt.END);
+        hubStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hubStatusText.setLayoutParams(new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-        );
-        statusLp.setMarginEnd(dp(6));
-        statusText.setLayoutParams(statusLp);
-        topBar.addView(statusText);
+        ));
+        statusBar.addView(hubStatusText);
 
-        Button reloadBtn = makeBarButton("تحديث", "تحديث الصفحة", minTouch, "#334155");
+        Button reloadBtn = makeCompactButton("تحديث", "تحديث صفحة أنتي جرافيتي", COLOR_BTN);
         reloadBtn.setOnClickListener(v -> {
             if (loadedUrl != null) {
                 webView.reload();
-                updateStatus("جاري تحديث الصفحة...");
+                updateHubStatus("جاري تحديث الصفحة...");
             } else if (HubService.isRunning() && HubService.activeUrl != null) {
-                loadHubIfNeeded(HubService.activeUrl);
+                loadHubIfNeeded(HubService.activeUrl, HubService.runningInDebian);
             } else {
-                startHubService();
-                updateStatus("جاري إعادة تشغيل الخادم...");
+                startHubService(true);
+                updateHubStatus("جاري إعادة تشغيل الخادم...");
             }
         });
-        topBar.addView(reloadBtn);
-
-        Button batteryBtn = makeBarButton("البطارية", "استثناء من توفير البطارية", minTouch, "#334155");
-        batteryBtn.setOnClickListener(v -> openBatteryOptimizationSettings());
-        topBar.addView(batteryBtn);
-
-        Button stopBtn = makeBarButton("إيقاف", "إيقاف الخادم وإغلاق التطبيق", minTouch, "#991B1B");
-        stopBtn.setOnClickListener(v -> {
-            stopService(new Intent(this, HubService.class));
-            finish();
-        });
-        topBar.addView(stopBtn);
-
-        root.addView(topBar);
+        statusBar.addView(reloadBtn);
+        pane.addView(statusBar);
 
         webView = new WebView(this);
         webView.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ));
-        webView.setBackgroundColor(Color.parseColor("#0F172A"));
+        webView.setBackgroundColor(COLOR_BG);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -182,41 +279,599 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new HubWebViewClient());
         webView.setWebChromeClient(new HubWebChromeClient());
 
-        root.addView(webView);
-        setContentView(root);
+        pane.addView(webView);
+        return pane;
     }
 
-    private Button makeBarButton(String label, String contentDesc, int minTouch, String bgHex) {
-        Button btn = new Button(this);
-        btn.setText(label);
-        btn.setContentDescription(contentDesc);
-        btn.setTextColor(Color.WHITE);
-        btn.setBackgroundColor(Color.parseColor(bgHex));
-        btn.setAllCaps(false);
-        btn.setMinWidth(minTouch);
-        btn.setMinHeight(minTouch);
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        int padH = dp(10);
-        btn.setPadding(padH, dp(4), padH, dp(4));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+    private View buildTerminalPane() {
+        LinearLayout pane = new LinearLayout(this);
+        pane.setOrientation(LinearLayout.VERTICAL);
+        pane.setPadding(dp(8), dp(8), dp(8), dp(8));
+        pane.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        termStatusText = new TextView(this);
+        termStatusText.setText("تيرمينال لينكس جاهز. اكتب أمرك بالأسفل.");
+        termStatusText.setTextColor(COLOR_MUTED);
+        termStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        termStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        termStatusText.setPadding(dp(4), dp(4), dp(4), dp(8));
+        pane.addView(termStatusText);
+
+        termScroll = new ScrollView(this);
+        termScroll.setBackgroundColor(Color.parseColor("#020617"));
+        termScroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ));
+
+        termOutputText = new TextView(this);
+        termOutputText.setTextColor(Color.parseColor("#E2E8F0"));
+        termOutputText.setTypeface(Typeface.MONOSPACE);
+        termOutputText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        termOutputText.setPadding(dp(10), dp(10), dp(10), dp(10));
+        termOutputText.setTextIsSelectable(true);
+        termOutputText.setContentDescription("مخرجات التيرمينال");
+        termOutputText.setText("مرحباً بك في تيرمينال Debian لينكس.\nلو لم تثبّت البيئة بعد، افتح تبويب الإعدادات واضغط تثبيت بيئة Debian الأساسية.\n");
+        termBuffer.append(termOutputText.getText());
+        termScroll.addView(termOutputText);
+        pane.addView(termScroll);
+
+        termInput = new EditText(this);
+        termInput.setHint("اكتب أمر لينكس هنا (مثل: python3 --version أو apt update)");
+        termInput.setHintTextColor(Color.parseColor("#94A3B8"));
+        termInput.setTextColor(COLOR_TEXT);
+        termInput.setBackgroundColor(COLOR_SURFACE);
+        termInput.setPadding(dp(12), dp(12), dp(12), dp(12));
+        termInput.setMinHeight(dp(48));
+        termInput.setSingleLine(true);
+        termInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        termInput.setContentDescription("خانة كتابة أمر لينكس");
+        LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        lp.setMarginStart(dp(4));
-        btn.setLayoutParams(lp);
-        return btn;
+        inLp.topMargin = dp(8);
+        termInput.setLayoutParams(inLp);
+        termInput.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEND
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN)) {
+                runTerminalInputCommand();
+                return true;
+            }
+            return false;
+        });
+        pane.addView(termInput);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        actLp.topMargin = dp(8);
+        actions.setLayoutParams(actLp);
+
+        Button runBtn = makeEqualActionButton("تنفيذ", "تنفيذ الأمر المكتوب", COLOR_PRIMARY);
+        runBtn.setOnClickListener(v -> runTerminalInputCommand());
+
+        Button stopCmdBtn = makeEqualActionButton("إيقاف", "إيقاف الأمر الجاري", COLOR_DANGER);
+        stopCmdBtn.setOnClickListener(v -> stopActiveTerminalCommand());
+
+        Button copyBtn = makeEqualActionButton("نسخ", "نسخ مخرجات التيرمينال", COLOR_BTN);
+        copyBtn.setOnClickListener(v -> copyToClipboard("مخرجات التيرمينال", termBuffer.toString()));
+
+        Button clearBtn = makeEqualActionButton("مسح", "مسح شاشة التيرمينال", COLOR_BTN);
+        clearBtn.setOnClickListener(v -> {
+            termBuffer.setLength(0);
+            termOutputText.setText("");
+            termStatusText.setText("تم مسح شاشة التيرمينال.");
+        });
+
+        actions.addView(runBtn);
+        actions.addView(stopCmdBtn);
+        actions.addView(copyBtn);
+        actions.addView(clearBtn);
+        pane.addView(actions);
+
+        return pane;
     }
 
-    private int dp(int value) {
-        return Math.round(TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                value,
-                getResources().getDisplayMetrics()
+    private View buildSettingsPane() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
         ));
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(12), dp(12), dp(12), dp(24));
+
+        // Section 1: Linux Environment
+        container.addView(makeSectionHeading("1. بيئة لينكس الكاملة (Debian ARM64)"));
+
+        envSummaryText = new TextView(this);
+        envSummaryText.setTextColor(COLOR_TEXT);
+        envSummaryText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        envSummaryText.setPadding(dp(4), dp(4), dp(4), dp(6));
+        container.addView(envSummaryText);
+
+        envLiveStatusText = new TextView(this);
+        envLiveStatusText.setText("الحالة: جاهز.");
+        envLiveStatusText.setTextColor(Color.parseColor("#38BDF8"));
+        envLiveStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        envLiveStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        envLiveStatusText.setPadding(dp(4), dp(4), dp(4), dp(10));
+        container.addView(envLiveStatusText);
+
+        installDebianBtn = makeFullWidthButton(
+                "تثبيت بيئة Debian الأساسية (bash + git + python3 + pip + apt)",
+                COLOR_PRIMARY
+        );
+        installDebianBtn.setOnClickListener(v -> startDebianInstallTask());
+        container.addView(installDebianBtn);
+
+        Button cleanCacheBtn = makeFullWidthButton("تنظيف كاش apt و pip لتوفير المساحة", COLOR_BTN);
+        cleanCacheBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "تنظيف الكاش",
+                "apt-get clean && rm -rf /var/lib/apt/lists/* /root/.cache/pip && echo 'تم تنظيف الكاش بنجاح.'"
+        ));
+        container.addView(cleanCacheBtn);
+
+        Button deleteDebianBtn = makeFullWidthButton(
+                "حذف بيئة Debian (مع الحفاظ على حسابك ومحادثاتك)",
+                COLOR_DANGER
+        );
+        deleteDebianBtn.setOnClickListener(v -> startDeleteDebianTask());
+        container.addView(deleteDebianBtn);
+
+        // Section 2: One-Tap Tool Installer
+        container.addView(makeSectionHeading("2. تثبيت الأدوات الإضافية بضغطة واحدة"));
+
+        Button nodeBtn = makeFullWidthButton("تثبيت Node.js و npm", COLOR_SUCCESS);
+        nodeBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "Node.js و npm",
+                "apt-get update && apt-get install -y --no-install-recommends nodejs npm && apt-get clean && rm -rf /var/lib/apt/lists/* && node -v && npm -v"
+        ));
+        container.addView(nodeBtn);
+
+        Button ffmpegBtn = makeFullWidthButton("تثبيت FFmpeg (للصوت والفيديو)", COLOR_SUCCESS);
+        ffmpegBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "FFmpeg",
+                "apt-get update && apt-get install -y --no-install-recommends ffmpeg && apt-get clean && rm -rf /var/lib/apt/lists/* && ffmpeg -version | head -n 1"
+        ));
+        container.addView(ffmpegBtn);
+
+        Button sqliteBtn = makeFullWidthButton("تثبيت SQLite3 و jq و unzip", COLOR_SUCCESS);
+        sqliteBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "SQLite3 و jq و unzip",
+                "apt-get update && apt-get install -y --no-install-recommends sqlite3 jq unzip && apt-get clean && rm -rf /var/lib/apt/lists/* && sqlite3 --version"
+        ));
+        container.addView(sqliteBtn);
+
+        Button gccBtn = makeFullWidthButton("تثبيت أدوات البناء (GCC و Make)", COLOR_SUCCESS);
+        gccBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "أدوات البناء GCC",
+                "apt-get update && apt-get install -y --no-install-recommends build-essential && apt-get clean && rm -rf /var/lib/apt/lists/* && gcc --version | head -n 1"
+        ));
+        container.addView(gccBtn);
+
+        Button ytdlpBtn = makeFullWidthButton("تثبيت أداة yt-dlp عبر pip", COLOR_SUCCESS);
+        ytdlpBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "yt-dlp",
+                "pip install --upgrade yt-dlp && yt-dlp --version"
+        ));
+        container.addView(ytdlpBtn);
+
+        // Section 3: Permissions
+        container.addView(makeSectionHeading("3. الصلاحيات والنظام"));
+
+        micPermBtn = makeFullWidthButton("صلاحية الميكروفون (للمحادثة المباشرة)", COLOR_BTN);
+        micPermBtn.setOnClickListener(v -> requestMicrophonePermission());
+        container.addView(micPermBtn);
+
+        storagePermBtn = makeFullWidthButton("صلاحية الوصول لملفات الموبايل (/sdcard)", COLOR_BTN);
+        storagePermBtn.setOnClickListener(v -> requestAllFilesPermission());
+        container.addView(storagePermBtn);
+
+        batteryPermBtn = makeFullWidthButton("استثناء التطبيق من تحسين البطارية", COLOR_BTN);
+        batteryPermBtn.setOnClickListener(v -> openBatteryOptimizationSettings());
+        container.addView(batteryPermBtn);
+
+        Button notifPermBtn = makeFullWidthButton("إعدادات إشعارات التطبيق", COLOR_BTN);
+        notifPermBtn.setOnClickListener(v -> openAppNotificationSettings());
+        container.addView(notifPermBtn);
+
+        // Section 4: Server & Logs
+        container.addView(makeSectionHeading("4. التحكم في الخادم والسجلات"));
+
+        Button restartHubBtn = makeFullWidthButton("إعادة تشغيل خادم أنتي جرافيتي", COLOR_PRIMARY);
+        restartHubBtn.setOnClickListener(v -> {
+            loadedUrl = null;
+            startHubService(true);
+            updateHubStatus("جاري إعادة تشغيل الخادم...");
+            setEnvLiveStatus("تم طلب إعادة تشغيل خادم أنتي جرافيتي.");
+            selectTab(0);
+        });
+        container.addView(restartHubBtn);
+
+        Button stopHubBtn = makeFullWidthButton("إيقاف الخادم وإغلاق التطبيق بالكامل", COLOR_DANGER);
+        stopHubBtn.setOnClickListener(v -> {
+            stopActiveTerminalCommand();
+            stopService(new Intent(this, HubService.class));
+            finish();
+        });
+        container.addView(stopHubBtn);
+
+        Button showLogBtn = makeFullWidthButton("تحديث ونسخ سجل الخادم (hub.log)", COLOR_BTN);
+        showLogBtn.setOnClickListener(v -> {
+            String logText = readHubLogTail(50);
+            logViewerText.setText(logText);
+            copyToClipboard("سجل خادم أنتي جرافيتي", logText);
+        });
+        container.addView(showLogBtn);
+
+        logViewerText = new TextView(this);
+        logViewerText.setBackgroundColor(Color.parseColor("#020617"));
+        logViewerText.setTextColor(Color.parseColor("#CBD5E1"));
+        logViewerText.setTypeface(Typeface.MONOSPACE);
+        logViewerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        logViewerText.setPadding(dp(10), dp(10), dp(10), dp(10));
+        logViewerText.setTextIsSelectable(true);
+        logViewerText.setText("اضغط على زر تحديث السجل لعرض آخر مخرجات الخادم.");
+        LinearLayout.LayoutParams logLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        logLp.topMargin = dp(8);
+        logViewerText.setLayoutParams(logLp);
+        container.addView(logViewerText);
+
+        scroll.addView(container);
+        return scroll;
     }
 
-    private void startHubService() {
+    private void selectTab(int index) {
+        hubPane.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        termPane.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        settingsPane.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+
+        styleTabButton(tabHubBtn, index == 0);
+        styleTabButton(tabTermBtn, index == 1);
+        styleTabButton(tabSettingsBtn, index == 2);
+
+        if (index == 2) {
+            refreshSettingsState();
+        }
+    }
+
+    private void styleTabButton(Button btn, boolean selected) {
+        btn.setSelected(selected);
+        btn.setBackgroundColor(selected ? COLOR_PRIMARY : COLOR_BTN);
+        btn.setTextColor(COLOR_TEXT);
+    }
+
+    private void refreshSettingsState() {
+        runOnUiThread(() -> {
+            boolean debianReady = LinuxEnv.isInstalled(this);
+            String serverMode = HubService.isRunning()
+                    ? (HubService.runningInDebian ? "يعمل داخل Debian لينكس" : "يعمل بالوضع الأساسي")
+                    : "قيد التشغيل أو متوقف";
+
+            if (debianReady) {
+                installDebianBtn.setText("إعادة تثبيت / إصلاح بيئة Debian الأساسية");
+                envSummaryText.setText("حالة Debian: مثبتة وجاهزة.\nحالة الخادم: " + serverMode
+                        + "\nمسار مساحة العمل: /root/workspace (وربط /sdcard مفعل).");
+                new Thread(() -> {
+                    long mb = LinuxEnv.getDiskUsageMb(LinuxEnv.getRootfsDir(this));
+                    runOnUiThread(() -> envSummaryText.setText(
+                            "حالة Debian: مثبتة وجاهزة (" + mb + " ميجابايت).\n"
+                                    + "حالة الخادم: " + serverMode + "\n"
+                                    + "مسار مساحة العمل: /root/workspace"
+                    ));
+                }).start();
+            } else {
+                installDebianBtn.setText("تثبيت بيئة Debian الأساسية (~34 ميجا تحميل / ~150 ميجا بعد الفك)");
+                envSummaryText.setText("حالة Debian: غير مثبتة بعد.\nحالة الخادم: " + serverMode
+                        + "\nثبّت البيئة لتشغيل apt و pip و git و python3 و node بحرية كاملة.");
+            }
+
+            boolean micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED;
+            micPermBtn.setText("صلاحية الميكروفون: " + (micOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
+
+            boolean storageOk = hasAllFilesPermission();
+            storagePermBtn.setText("صلاحية ملفات الموبايل (/sdcard): "
+                    + (storageOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
+
+            boolean batteryOk = isBatteryOptimizationIgnored();
+            batteryPermBtn.setText("استثناء تحسين البطارية: "
+                    + (batteryOk ? "مفعّل" : "غير مفعّل (اضغط للتفعيل)"));
+        });
+    }
+
+    private void startDebianInstallTask() {
+        if (envTaskBusy) {
+            setEnvLiveStatus("هناك عملية قيد التنفيذ بالفعل، يرجى الانتظار.");
+            return;
+        }
+        envTaskBusy = true;
+        setEnvLiveStatus("بدأ تثبيت بيئة Debian ARM64، يرجى إبقاء التطبيق مفتوحاً...");
+
+        new Thread(() -> {
+            try {
+                LinuxEnv.installDebian(this, msg -> {
+                    setEnvLiveStatus(msg);
+                    appendTerminalLine("[إعداد Debian] " + msg);
+                });
+                setEnvLiveStatus("تم تثبيت بيئة Debian بنجاح! جاري إعادة تشغيل خادم أنتي جرافيتي داخل لينكس...");
+                loadedUrl = null;
+                startHubService(true);
+            } catch (Exception e) {
+                setEnvLiveStatus("فشل تثبيت Debian: " + e.getMessage());
+                appendTerminalLine("[خطأ Debian] " + e.getMessage());
+            } finally {
+                envTaskBusy = false;
+                refreshSettingsState();
+            }
+        }, "agy-debian-install").start();
+    }
+
+    private void startDeleteDebianTask() {
+        if (envTaskBusy) {
+            setEnvLiveStatus("يرجى انتظار انتهاء العملية الحالية أولاً.");
+            return;
+        }
+        envTaskBusy = true;
+        setEnvLiveStatus("جاري حذف بيئة Debian مع الحفاظ على تسجيل الدخول والمحادثات...");
+        new Thread(() -> {
+            try {
+                stopActiveTerminalCommand();
+                stopService(new Intent(this, HubService.class));
+                try {
+                    Thread.sleep(300);
+                } catch (InterruptedException ignored) {
+                }
+                LinuxEnv.deleteDebian(this);
+                setEnvLiveStatus("تم حذف بيئة Debian بنجاح، جاري إعادة تشغيل الخادم بالوضع الأساسي...");
+                loadedUrl = null;
+                startHubService(true);
+            } finally {
+                envTaskBusy = false;
+                refreshSettingsState();
+            }
+        }, "agy-debian-delete").start();
+    }
+
+    private void runQuickLinuxTool(String label, String bashCmd) {
+        if (!LinuxEnv.isInstalled(this)) {
+            setEnvLiveStatus("يرجى تثبيت بيئة Debian الأساسية أولاً من الزر الأعلى.");
+            return;
+        }
+        if (envTaskBusy) {
+            setEnvLiveStatus("هناك عملية تثبيت أخرى قيد التنفيذ، انتظر حتى تنتهي.");
+            return;
+        }
+        envTaskBusy = true;
+        setEnvLiveStatus("جاري تنفيذ: " + label + "...");
+        appendTerminalLine("\n$ " + bashCmd);
+
+        new Thread(() -> {
+            try {
+                int code = LinuxEnv.runCommandBlocking(this, bashCmd, line -> {
+                    appendTerminalLine(line);
+                });
+                if (code == 0) {
+                    setEnvLiveStatus("تمت العملية بنجاح: " + label);
+                } else {
+                    setEnvLiveStatus("انتهت العملية (" + label + ") بكود خطأ: " + code);
+                }
+            } catch (Exception e) {
+                setEnvLiveStatus("خطأ أثناء تنفيذ " + label + ": " + e.getMessage());
+                appendTerminalLine("[خطأ] " + e.getMessage());
+            } finally {
+                envTaskBusy = false;
+                refreshSettingsState();
+            }
+        }, "agy-tool-install").start();
+    }
+
+    private void runTerminalInputCommand() {
+        String cmd = termInput.getText().toString().trim();
+        if (cmd.isEmpty()) return;
+
+        if (!LinuxEnv.isInstalled(this)) {
+            termStatusText.setText("بيئة Debian غير مثبتة بعد. افتح تبويب الإعدادات وثبّتها أولاً.");
+            appendTerminalLine("تنبيه: يرجى تثبيت بيئة Debian من تبويب الإعدادات أولاً.");
+            return;
+        }
+
+        if (activeTermProcess != null) {
+            termStatusText.setText("هناك أمر قيد التشغيل، أوقفه أولاً أو انتظر انتهاءه.");
+            return;
+        }
+
+        termInput.setText("");
+        termStatusText.setText("جاري تنفيذ الأمر: " + cmd);
+        appendTerminalLine("\nroot@debian:~# " + cmd);
+
+        new Thread(() -> {
+            try {
+                Process p = LinuxEnv.startInteractiveCommand(this, cmd);
+                activeTermProcess = p;
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        appendTerminalLine(line);
+                    }
+                }
+                int code = p.waitFor();
+                runOnUiThread(() -> termStatusText.setText(
+                        code == 0 ? "انتهى الأمر بنجاح." : "انتهى الأمر بكود خطأ: " + code
+                ));
+            } catch (Exception e) {
+                appendTerminalLine("[خطأ] " + e.getMessage());
+                runOnUiThread(() -> termStatusText.setText("فشل تشغيل الأمر: " + e.getMessage()));
+            } finally {
+                activeTermProcess = null;
+            }
+        }, "agy-term-cmd").start();
+    }
+
+    private void stopActiveTerminalCommand() {
+        Process p = activeTermProcess;
+        activeTermProcess = null;
+        if (p != null) {
+            p.destroy();
+            p.destroyForcibly();
+            appendTerminalLine("[تم إيقاف الأمر]");
+            runOnUiThread(() -> termStatusText.setText("تم إيقاف الأمر الجاري."));
+        }
+    }
+
+    private void appendTerminalLine(String line) {
+        runOnUiThread(() -> {
+            if (termBuffer.length() > 80000) {
+                termBuffer.delete(0, 20000);
+            }
+            termBuffer.append(line).append('\n');
+            if (termOutputText != null) {
+                termOutputText.setText(termBuffer.toString());
+            }
+            if (termScroll != null) {
+                termScroll.post(() -> termScroll.fullScroll(View.FOCUS_DOWN));
+            }
+        });
+    }
+
+    private void setEnvLiveStatus(String text) {
+        runOnUiThread(() -> {
+            if (envLiveStatusText != null) {
+                envLiveStatusText.setText(text);
+            }
+        });
+    }
+
+    private void updateHubStatus(String text) {
+        runOnUiThread(() -> {
+            if (hubStatusText != null) {
+                hubStatusText.setText(text);
+            }
+        });
+    }
+
+    private void requestStartupPermissions() {
+        List<String> needed = new ArrayList<>();
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        if (!needed.isEmpty()) {
+            requestPermissions(needed.toArray(new String[0]), REQ_STARTUP_PERMS);
+        }
+    }
+
+    private void requestMicrophonePermission() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED) {
+            setEnvLiveStatus("صلاحية الميكروفون ممنوحة بالفعل.");
+            return;
+        }
+        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_STARTUP_PERMS);
+    }
+
+    private boolean hasAllFilesPermission() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            return Environment.isExternalStorageManager();
+        }
+        return checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestAllFilesPermission() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
+                i.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            } catch (ActivityNotFoundException e) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+                } catch (ActivityNotFoundException ignored) {
+                    setEnvLiveStatus("تعذر فتح إعدادات صلاحية الملفات.");
+                }
+            }
+        } else {
+            requestPermissions(
+                    new String[]{
+                            Manifest.permission.READ_EXTERNAL_STORAGE,
+                            Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    },
+                    REQ_STORAGE_LEGACY
+            );
+        }
+    }
+
+    private boolean isBatteryOptimizationIgnored() {
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void openBatteryOptimizationSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (ActivityNotFoundException ignored) {
+                setEnvLiveStatus("تعذر فتح إعدادات البطارية.");
+            }
+        }
+    }
+
+    private void openAppNotificationSettings() {
+        try {
+            Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            setEnvLiveStatus("تعذر فتح إعدادات الإشعارات.");
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_MIC_FOR_WEB && pendingWebPermissionRequest != null) {
+            PermissionRequest req = pendingWebPermissionRequest;
+            pendingWebPermissionRequest = null;
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                req.grant(req.getResources());
+            } else {
+                req.deny();
+            }
+        }
+        refreshSettingsState();
+    }
+
+    private void startHubService(boolean restart) {
         Intent serviceIntent = new Intent(this, HubService.class);
+        if (restart) {
+            serviceIntent.setAction(HubService.ACTION_RESTART);
+        }
         if (Build.VERSION.SDK_INT >= 26) {
             startForegroundService(serviceIntent);
         } else {
@@ -236,34 +891,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS},
-                        REQ_NOTIF_PERM
-                );
-            }
-        }
-    }
-
-    private void loadHubIfNeeded(String hubUrl) {
+    private void loadHubIfNeeded(String hubUrl, boolean linuxMode) {
         if (hubUrl == null) return;
         if (hubUrl.equals(loadedUrl) && webView.getUrl() != null) {
             return;
         }
         loadedUrl = hubUrl;
-        updateStatus("تم الاتصال بالخادم، جاري تحميل الواجهة...");
+        updateHubStatus(linuxMode
+                ? "تم الاتصال بالخادم (بيئة Debian لينكس)، جاري التحميل..."
+                : "تم الاتصال بالخادم (الوضع الأساسي)، جاري التحميل...");
         webView.loadUrl(hubUrl);
-    }
-
-    private void updateStatus(String text) {
-        runOnUiThread(() -> {
-            if (statusText != null) {
-                statusText.setText(text);
-            }
-        });
     }
 
     private boolean isLocalHost(String host) {
@@ -296,26 +933,43 @@ public class MainActivity extends Activity {
                 try {
                     startActivity(intent);
                 } catch (ActivityNotFoundException ignored) {
-                    updateStatus("لا يوجد متصفح متاح لفتح رابط تسجيل الدخول");
+                    updateHubStatus("لا يوجد متصفح متاح لفتح رابط تسجيل الدخول");
                     return;
                 }
             }
-            updateStatus("تم فتح تسجيل الدخول في كروم");
+            updateHubStatus("تم فتح تسجيل الدخول في كروم");
         });
     }
 
-    private void openBatteryOptimizationSettings() {
-        try {
-            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-            intent.setData(Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
-        } catch (ActivityNotFoundException e) {
-            try {
-                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-            } catch (ActivityNotFoundException ignored) {
-                updateStatus("تعذر فتح إعدادات البطارية");
-            }
+    private void copyToClipboard(String label, String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(label, text));
+            Toast.makeText(this, "تم النسخ إلى الحافظة", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private String readHubLogTail(int maxLines) {
+        File logFile = new File(getFilesDir(), "hub.log");
+        if (!logFile.exists()) {
+            return "لا يوجد سجل تشغيل بعد.";
+        }
+        Deque<String> lines = new ArrayDeque<>(maxLines + 2);
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(new FileInputStream(logFile), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (lines.size() >= maxLines) lines.removeFirst();
+                lines.addLast(line);
+            }
+        } catch (IOException e) {
+            return "تعذر قراءة السجل: " + e.getMessage();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) {
+            sb.append(l).append('\n');
+        }
+        return sb.length() == 0 ? "السجل فارغ." : sb.toString();
     }
 
     private String readAssetText(String name) {
@@ -330,6 +984,92 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             return "";
         }
+    }
+
+    // UI Helper Builders
+    private Button makeTabButton(String label, String contentDesc) {
+        Button btn = new Button(this);
+        btn.setText(label);
+        btn.setContentDescription(contentDesc);
+        btn.setAllCaps(false);
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btn.setMinHeight(dp(48));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        );
+        lp.setMargins(dp(3), dp(2), dp(3), dp(2));
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private Button makeCompactButton(String label, String contentDesc, int bgColor) {
+        Button btn = new Button(this);
+        btn.setText(label);
+        btn.setContentDescription(contentDesc);
+        btn.setTextColor(COLOR_TEXT);
+        btn.setBackgroundColor(bgColor);
+        btn.setAllCaps(false);
+        btn.setMinWidth(dp(48));
+        btn.setMinHeight(dp(48));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        btn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        return btn;
+    }
+
+    private Button makeEqualActionButton(String label, String contentDesc, int bgColor) {
+        Button btn = makeCompactButton(label, contentDesc, bgColor);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+        );
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private Button makeFullWidthButton(String label, int bgColor) {
+        Button btn = new Button(this);
+        btn.setText(label);
+        btn.setTextColor(COLOR_TEXT);
+        btn.setBackgroundColor(bgColor);
+        btn.setAllCaps(false);
+        btn.setMinHeight(dp(50));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        btn.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        btn.setPadding(dp(14), dp(10), dp(14), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        lp.topMargin = dp(8);
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private TextView makeSectionHeading(String title) {
+        TextView tv = new TextView(this);
+        tv.setText(title);
+        tv.setTextColor(Color.parseColor("#38BDF8"));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        if (Build.VERSION.SDK_INT >= 28) {
+            tv.setAccessibilityHeading(true);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        lp.topMargin = dp(16);
+        lp.bottomMargin = dp(4);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private int dp(int value) {
+        return Math.round(TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                value,
+                getResources().getDisplayMetrics()
+        ));
     }
 
     private class HubWebViewClient extends WebViewClient {
@@ -414,12 +1154,46 @@ public class MainActivity extends Activity {
                 if (a11yScript != null && !a11yScript.isEmpty()) {
                     view.evaluateJavascript(a11yScript, null);
                 }
-                updateStatus("أنتي جرافيتي جاهز");
+                updateHubStatus(HubService.runningInDebian
+                        ? "أنتي جرافيتي جاهز (بيئة Debian لينكس)"
+                        : "أنتي جرافيتي جاهز (الوضع الأساسي)");
             }
         }
     }
 
     private class HubWebChromeClient extends WebChromeClient {
+        @Override
+        public void onPermissionRequest(PermissionRequest request) {
+            runOnUiThread(() -> {
+                Uri origin = request.getOrigin();
+                if (origin == null || !isLocalHost(origin.getHost())) {
+                    request.deny();
+                    return;
+                }
+                boolean wantsAudio = false;
+                for (String res : request.getResources()) {
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                        wantsAudio = true;
+                        break;
+                    }
+                }
+                if (!wantsAudio) {
+                    request.deny();
+                    return;
+                }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(request.getResources());
+                } else {
+                    if (pendingWebPermissionRequest != null) {
+                        pendingWebPermissionRequest.deny();
+                    }
+                    pendingWebPermissionRequest = request;
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC_FOR_WEB);
+                }
+            });
+        }
+
         @Override
         public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
             WebView tempWebView = new WebView(MainActivity.this);
@@ -447,8 +1221,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
+        if (hubPane.getVisibility() == View.VISIBLE && webView != null && webView.canGoBack()) {
             webView.goBack();
+        } else if (hubPane.getVisibility() != View.VISIBLE) {
+            selectTab(0);
         } else {
             moveTaskToBack(true);
         }
@@ -456,6 +1232,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopActiveTerminalCommand();
         try {
             unregisterReceiver(hubReceiver);
         } catch (IllegalArgumentException ignored) {

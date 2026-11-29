@@ -13,6 +13,7 @@ fi
 ANDROID_JAR="${ANDROID_JAR:-}"
 if [[ -z "$ANDROID_JAR" ]]; then
   for candidate in \
+    "$PROJECT_DIR/build/android.jar" \
     "${PREFIX:-/data/data/com.termux/files/usr}/share/aapt/android.jar" \
     "${PREFIX:-/data/data/com.termux/files/usr}/share/android/android.jar"; do
     if [[ -f "$candidate" ]]; then
@@ -59,11 +60,21 @@ echo "[4/7] Translating bytecode to DEX with d8..."
 mapfile -t CLASS_FILES < <(find build/classes -name '*.class')
 d8 --min-api 26 --lib "$ANDROID_JAR" --output build/dex "${CLASS_FILES[@]}"
 
-echo "[5/7] Packaging classes.dex and libantigravity.so..."
+echo "[5/7] Packaging classes.dex and native arm64-v8a libraries..."
 cp "$ANTIGRAVITY_BIN" build/stage/lib/arm64-v8a/libantigravity.so
 chmod 0755 build/stage/lib/arm64-v8a/libantigravity.so
+
+if [[ -n "${EXTRA_LIBS_DIR:-}" && -d "${EXTRA_LIBS_DIR}" ]]; then
+  for sofile in "${EXTRA_LIBS_DIR}"/lib*.so; do
+    if [[ -f "$sofile" ]]; then
+      cp "$sofile" build/stage/lib/arm64-v8a/
+      chmod 0755 "build/stage/lib/arm64-v8a/$(basename "$sofile")"
+    fi
+  done
+fi
+
 cp build/dex/classes.dex build/stage/classes.dex
-(cd build/stage && zip -6 ../unaligned.apk classes.dex lib/arm64-v8a/libantigravity.so)
+(cd build/stage && zip -6 ../unaligned.apk classes.dex lib/arm64-v8a/*.so)
 
 echo "[6/7] Aligning APK with zipalign..."
 zipalign -f -p 4 build/unaligned.apk build/aligned.apk
