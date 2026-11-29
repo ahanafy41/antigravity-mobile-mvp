@@ -1,7 +1,10 @@
 package com.ahmed.agyhub.mobile;
 
 import android.content.Context;
+import android.os.Build;
 import android.os.Environment;
+import android.system.ErrnoException;
+import android.system.Os;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -106,8 +109,26 @@ public final class LinuxEnv {
 
         File sdcard = Environment.getExternalStorageDirectory();
         if (sdcard != null && sdcard.exists()) {
+            String extPath = sdcard.getAbsolutePath();
+            File mntSd = new File(rootfs, "sdcard");
+            File mntEmu = new File(rootfs, "storage/emulated/0");
+            //noinspection ResultOfMethodCallIgnored
+            mntSd.mkdirs();
+            //noinspection ResultOfMethodCallIgnored
+            mntEmu.mkdirs();
+
             args.add("-b");
-            args.add(sdcard.getAbsolutePath() + ":/sdcard");
+            args.add(extPath + ":/sdcard");
+            args.add("-b");
+            args.add(extPath + ":/storage/emulated/0");
+
+            File wsSdLink = new File(workspace, "sdcard");
+            if (!wsSdLink.exists()) {
+                try {
+                    Os.symlink("/sdcard", wsSdLink.getAbsolutePath());
+                } catch (ErrnoException ignored) {
+                }
+            }
         }
 
         args.add("-w");
@@ -281,6 +302,42 @@ public final class LinuxEnv {
         } catch (IOException ignored) {
         }
         return p;
+    }
+
+    public static String testSdcardAccess(Context ctx) {
+        StringBuilder sb = new StringBuilder();
+        boolean permGranted = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
+        sb.append("إذن كل الملفات: ").append(permGranted ? "ممنوح" : "غير ممنوح").append('\n');
+
+        File sd = Environment.getExternalStorageDirectory();
+        String[] javaList = (sd != null && sd.exists()) ? sd.list() : null;
+        if (javaList != null) {
+            sb.append("قراءة أندرويد لـ ").append(sd.getAbsolutePath())
+                    .append(": نجحت (").append(javaList.length).append(" عنصر)\n");
+        } else {
+            sb.append("قراءة أندرويد لـ /sdcard: فشلت (أعد تشغيل التطبيق بعد تفعيل الإذن)\n");
+        }
+
+        if (isInstalled(ctx)) {
+            final StringBuilder linuxOut = new StringBuilder();
+            try {
+                int code = runCommandBlocking(ctx,
+                        "cnt=$(ls -A /sdcard 2>&1 | wc -l); "
+                                + "sample=$(ls -A /sdcard 2>&1 | head -n 5 | tr '\\n' ', '); "
+                                + "echo \"COUNT=$cnt | SAMPLE=$sample\"",
+                        line -> {
+                            if (linuxOut.length() > 0) linuxOut.append(' ');
+                            linuxOut.append(line);
+                        });
+                sb.append("قراءة Debian داخل proot: كود ").append(code)
+                        .append(" -> ").append(linuxOut.toString().trim());
+            } catch (IOException e) {
+                sb.append("قراءة Debian داخل proot: خطأ ").append(e.getMessage());
+            }
+        } else {
+            sb.append("بيئة Debian غير مثبتة بعد.");
+        }
+        return sb.toString();
     }
 
     public static void deleteDebian(Context ctx) {

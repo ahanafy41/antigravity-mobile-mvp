@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Environment;
 import android.os.IBinder;
 
 import java.io.BufferedReader;
@@ -160,7 +161,9 @@ public class HubService extends Service {
                             "/root/workspace",
                             bin.getAbsolutePath(),
                             "--hub",
-                            "--hub-port=" + port
+                            "--hub-port=" + port,
+                            "--add-dir",
+                            "/sdcard"
                     );
                     Map<String, String> env = pb.environment();
                     env.put("AGY_ENABLE_HUB", "1");
@@ -173,11 +176,22 @@ public class HubService extends Service {
                         //noinspection ResultOfMethodCallIgnored
                         binDir.mkdirs();
                     }
-                    pb = new ProcessBuilder(
-                            bin.getAbsolutePath(),
-                            "--hub",
-                            "--hub-port=" + port
-                    );
+                    File sdcard = Environment.getExternalStorageDirectory();
+                    if (sdcard != null && sdcard.exists()) {
+                        pb = new ProcessBuilder(
+                                bin.getAbsolutePath(),
+                                "--hub",
+                                "--hub-port=" + port,
+                                "--add-dir",
+                                sdcard.getAbsolutePath()
+                        );
+                    } else {
+                        pb = new ProcessBuilder(
+                                bin.getAbsolutePath(),
+                                "--hub",
+                                "--hub-port=" + port
+                        );
+                    }
                     pb.directory(homeDir);
                     pb.redirectErrorStream(true);
                     Map<String, String> env = pb.environment();

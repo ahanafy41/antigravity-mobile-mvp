@@ -112,11 +112,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.2.0.apk
-          if gh release view v0.2.0 >/dev/null 2>&1; then
-            gh release upload v0.2.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.2.0.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.2.1.apk
+          if gh release view v0.2.1 >/dev/null 2>&1; then
+            gh release upload v0.2.1 dist/Antigravity-MVP.apk dist/Antigravity-v0.2.1.apk --clobber
           else
-            gh release create v0.2.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.2.0.apk \
-              --title "Antigravity Mobile v0.2.0" \
-              --notes "Full Debian ARM64 Linux via proot, 3-tab accessible UI (Hub + Terminal + Settings), startup microphone permission + WebView audio capture"
+            gh release create v0.2.1 dist/Antigravity-MVP.apk dist/Antigravity-v0.2.1.apk \
+              --title "Antigravity Mobile v0.2.1" \
+              --notes "Accessible line-by-line ListView terminal for TalkBack/Jieshuo + full /sdcard proot mount, --add-dir /sdcard, auto relaunch after storage grant, and /sdcard self-test"
           fi

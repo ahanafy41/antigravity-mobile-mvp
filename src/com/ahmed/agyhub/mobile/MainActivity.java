@@ -13,6 +13,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -35,10 +36,12 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -66,6 +69,7 @@ public class MainActivity extends Activity {
     private static final int REQ_STARTUP_PERMS = 1001;
     private static final int REQ_MIC_FOR_WEB = 1002;
     private static final int REQ_STORAGE_LEGACY = 1003;
+    private static final int MAX_TERM_LINES = 1500;
 
     private static final String MAIN_JS_OLD = "if(!c&&d.current.size===0)return f.current=a;";
     private static final String MAIN_JS_NEW = "return a;";
@@ -94,12 +98,12 @@ public class MainActivity extends Activity {
     private String loadedUrl = null;
     private PermissionRequest pendingWebPermissionRequest = null;
 
-    // Tab 2: Accessible Terminal
+    // Tab 2: Accessible Line-by-Line Terminal
     private TextView termStatusText;
-    private ScrollView termScroll;
-    private TextView termOutputText;
+    private ListView termListView;
+    private final ArrayList<String> termLines = new ArrayList<>();
+    private ArrayAdapter<String> termAdapter;
     private EditText termInput;
-    private final StringBuilder termBuffer = new StringBuilder();
     private volatile Process activeTermProcess = null;
 
     // Tab 3: Settings & Linux Manager
@@ -111,6 +115,7 @@ public class MainActivity extends Activity {
     private Button batteryPermBtn;
     private TextView logViewerText;
     private volatile boolean envTaskBusy = false;
+    private boolean hadAllFilesPermission = false;
 
     private volatile String cachedMainJsUrl = null;
     private volatile byte[] cachedMainJsBytes = null;
@@ -150,6 +155,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        hadAllFilesPermission = hasAllFilesPermission();
         a11yScript = readAssetText("a11y_fix.js");
         buildUi();
         requestStartupPermissions();
@@ -165,7 +171,28 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        boolean nowHasAllFiles = hasAllFilesPermission();
+        if (!hadAllFilesPermission && nowHasAllFiles) {
+            hadAllFilesPermission = true;
+            setEnvLiveStatus("تم تفعيل إذن الملفات! جاري إعادة تشغيل التطبيق لتحديث صلاحية /sdcard...");
+            Toast.makeText(this, "تم تفعيل إذن الملفات، جاري إعادة التشغيل لتفعيل /sdcard", Toast.LENGTH_SHORT).show();
+            relaunchAppCleanly();
+            return;
+        }
+        hadAllFilesPermission = nowHasAllFiles;
         refreshSettingsState();
+    }
+
+    private void relaunchAppCleanly() {
+        stopActiveTerminalCommand();
+        stopService(new Intent(this, HubService.class));
+        Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(launch);
+        }
+        finish();
+        Runtime.getRuntime().exit(0);
     }
 
     private void buildUi() {
@@ -178,7 +205,6 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        // 3-tab navigation bar
         LinearLayout tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
         tabBar.setBackgroundColor(COLOR_SURFACE);
@@ -293,33 +319,66 @@ public class MainActivity extends Activity {
         ));
 
         termStatusText = new TextView(this);
-        termStatusText.setText("تيرمينال لينكس جاهز. اكتب أمرك بالأسفل.");
+        termStatusText.setText("تيرمينال لينكس جاهز. اسحب على القائمة لقراءة المخرجات سطراً بسطر، واضغط مرتين على أي سطر لنسخه.");
         termStatusText.setTextColor(COLOR_MUTED);
         termStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         termStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         termStatusText.setPadding(dp(4), dp(4), dp(4), dp(8));
         pane.addView(termStatusText);
 
-        termScroll = new ScrollView(this);
-        termScroll.setBackgroundColor(Color.parseColor("#020617"));
-        termScroll.setLayoutParams(new LinearLayout.LayoutParams(
+        termLines.add("مرحباً بك في تيرمينال Debian لينكس.");
+        termLines.add("كل سطر هنا عنصر مستقل لقارئ الشاشة، والضغط عليه ينسخه مباشرة.");
+
+        termListView = new ListView(this);
+        termListView.setBackgroundColor(Color.parseColor("#020617"));
+        termListView.setDivider(new ColorDrawable(Color.parseColor("#1E293B")));
+        termListView.setDividerHeight(dp(1));
+        termListView.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ));
 
-        termOutputText = new TextView(this);
-        termOutputText.setTextColor(Color.parseColor("#E2E8F0"));
-        termOutputText.setTypeface(Typeface.MONOSPACE);
-        termOutputText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        termOutputText.setPadding(dp(10), dp(10), dp(10), dp(10));
-        termOutputText.setTextIsSelectable(true);
-        termOutputText.setContentDescription("مخرجات التيرمينال");
-        termOutputText.setText("مرحباً بك في تيرمينال Debian لينكس.\nلو لم تثبّت البيئة بعد، افتح تبويب الإعدادات واضغط تثبيت بيئة Debian الأساسية.\n");
-        termBuffer.append(termOutputText.getText());
-        termScroll.addView(termOutputText);
-        pane.addView(termScroll);
+        termAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, termLines) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView tv;
+                if (convertView instanceof TextView) {
+                    tv = (TextView) convertView;
+                } else {
+                    tv = new TextView(MainActivity.this);
+                    tv.setTypeface(Typeface.MONOSPACE);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                    tv.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    tv.setMinHeight(dp(40));
+                    tv.setGravity(Gravity.CENTER_VERTICAL);
+                    tv.setTextDirection(View.TEXT_DIRECTION_ANY_RTL);
+                }
+                String line = getItem(position);
+                if (line == null) line = "";
+                // NEVER set contentDescription on TextView items so TalkBack/Jieshuo reads actual text
+                tv.setText(line);
+                if (line.startsWith("root@debian:") || line.startsWith("$ ")) {
+                    tv.setTextColor(Color.parseColor("#38BDF8"));
+                } else if (line.startsWith("[خطأ")) {
+                    tv.setTextColor(Color.parseColor("#FCA5A5"));
+                } else {
+                    tv.setTextColor(Color.parseColor("#E2E8F0"));
+                }
+                return tv;
+            }
+        };
+        termListView.setAdapter(termAdapter);
+        termListView.setOnItemClickListener((parent, view, position, id) -> {
+            if (position >= 0 && position < termLines.size()) {
+                String line = termLines.get(position);
+                copyToClipboard("سطر من التيرمينال", line);
+                String preview = line.length() > 70 ? line.substring(0, 70) + "..." : line;
+                termStatusText.setText("تم نسخ السطر: " + preview);
+            }
+        });
+        pane.addView(termListView);
 
         termInput = new EditText(this);
-        termInput.setHint("اكتب أمر لينكس هنا (مثل: python3 --version أو apt update)");
+        termInput.setHint("اكتب أمر لينكس هنا (مثل: ls /sdcard أو python3 --version)");
         termInput.setHintTextColor(Color.parseColor("#94A3B8"));
         termInput.setTextColor(COLOR_TEXT);
         termInput.setBackgroundColor(COLOR_SURFACE);
@@ -327,7 +386,6 @@ public class MainActivity extends Activity {
         termInput.setMinHeight(dp(48));
         termInput.setSingleLine(true);
         termInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        termInput.setContentDescription("خانة كتابة أمر لينكس");
         LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -360,23 +418,46 @@ public class MainActivity extends Activity {
         Button stopCmdBtn = makeEqualActionButton("إيقاف", "إيقاف الأمر الجاري", COLOR_DANGER);
         stopCmdBtn.setOnClickListener(v -> stopActiveTerminalCommand());
 
-        Button copyBtn = makeEqualActionButton("نسخ", "نسخ مخرجات التيرمينال", COLOR_BTN);
-        copyBtn.setOnClickListener(v -> copyToClipboard("مخرجات التيرمينال", termBuffer.toString()));
+        Button lastOutBtn = makeEqualActionButton("آخر مخرج", "قراءة آخر سطر مخرج", COLOR_SUCCESS);
+        lastOutBtn.setOnClickListener(v -> announceLastTerminalOutput());
+
+        Button copyAllBtn = makeEqualActionButton("نسخ الكل", "نسخ كل مخرجات التيرمينال", COLOR_BTN);
+        copyAllBtn.setOnClickListener(v -> {
+            StringBuilder all = new StringBuilder();
+            for (String l : termLines) {
+                all.append(l).append('\n');
+            }
+            copyToClipboard("كل مخرجات التيرمينال", all.toString());
+            termStatusText.setText("تم نسخ جميع الأسطر (" + termLines.size() + " سطر).");
+        });
 
         Button clearBtn = makeEqualActionButton("مسح", "مسح شاشة التيرمينال", COLOR_BTN);
         clearBtn.setOnClickListener(v -> {
-            termBuffer.setLength(0);
-            termOutputText.setText("");
+            termLines.clear();
+            termAdapter.notifyDataSetChanged();
             termStatusText.setText("تم مسح شاشة التيرمينال.");
         });
 
         actions.addView(runBtn);
         actions.addView(stopCmdBtn);
-        actions.addView(copyBtn);
+        actions.addView(lastOutBtn);
+        actions.addView(copyAllBtn);
         actions.addView(clearBtn);
         pane.addView(actions);
 
         return pane;
+    }
+
+    private void announceLastTerminalOutput() {
+        for (int i = termLines.size() - 1; i >= 0; i--) {
+            String l = termLines.get(i).trim();
+            if (!l.isEmpty()) {
+                termStatusText.setText("آخر مخرج: " + l);
+                termListView.setSelection(i);
+                return;
+            }
+        }
+        termStatusText.setText("لا توجد مخرجات بعد.");
     }
 
     private View buildSettingsPane() {
@@ -466,7 +547,7 @@ public class MainActivity extends Activity {
         ));
         container.addView(ytdlpBtn);
 
-        // Section 3: Permissions
+        // Section 3: Permissions & Storage Verification
         container.addView(makeSectionHeading("3. الصلاحيات والنظام"));
 
         micPermBtn = makeFullWidthButton("صلاحية الميكروفون (للمحادثة المباشرة)", COLOR_BTN);
@@ -476,6 +557,17 @@ public class MainActivity extends Activity {
         storagePermBtn = makeFullWidthButton("صلاحية الوصول لملفات الموبايل (/sdcard)", COLOR_BTN);
         storagePermBtn.setOnClickListener(v -> requestAllFilesPermission());
         container.addView(storagePermBtn);
+
+        Button testSdBtn = makeFullWidthButton("اختبار قراءة ملفات /sdcard داخل لينكس", COLOR_PRIMARY);
+        testSdBtn.setOnClickListener(v -> {
+            setEnvLiveStatus("جاري اختبار قراءة /sdcard من أندرويد ومن داخل Debian...");
+            new Thread(() -> {
+                String result = LinuxEnv.testSdcardAccess(this);
+                setEnvLiveStatus(result);
+                runOnUiThread(() -> logViewerText.setText(result));
+            }, "agy-test-sd").start();
+        });
+        container.addView(testSdBtn);
 
         batteryPermBtn = makeFullWidthButton("استثناء التطبيق من تحسين البطارية", COLOR_BTN);
         batteryPermBtn.setOnClickListener(v -> openBatteryOptimizationSettings());
@@ -497,6 +589,10 @@ public class MainActivity extends Activity {
             selectTab(0);
         });
         container.addView(restartHubBtn);
+
+        Button relaunchAppBtn = makeFullWidthButton("إعادة تشغيل التطبيق بالكامل (لتحديث الصلاحيات)", COLOR_BTN);
+        relaunchAppBtn.setOnClickListener(v -> relaunchAppCleanly());
+        container.addView(relaunchAppBtn);
 
         Button stopHubBtn = makeFullWidthButton("إيقاف الخادم وإغلاق التطبيق بالكامل", COLOR_DANGER);
         stopHubBtn.setOnClickListener(v -> {
@@ -564,13 +660,13 @@ public class MainActivity extends Activity {
             if (debianReady) {
                 installDebianBtn.setText("إعادة تثبيت / إصلاح بيئة Debian الأساسية");
                 envSummaryText.setText("حالة Debian: مثبتة وجاهزة.\nحالة الخادم: " + serverMode
-                        + "\nمسار مساحة العمل: /root/workspace (وربط /sdcard مفعل).");
+                        + "\nمسار مساحة العمل: /root/workspace (وربط /sdcard و /storage/emulated/0 مفعل).");
                 new Thread(() -> {
                     long mb = LinuxEnv.getDiskUsageMb(LinuxEnv.getRootfsDir(this));
                     runOnUiThread(() -> envSummaryText.setText(
                             "حالة Debian: مثبتة وجاهزة (" + mb + " ميجابايت).\n"
                                     + "حالة الخادم: " + serverMode + "\n"
-                                    + "مسار مساحة العمل: /root/workspace"
+                                    + "مسار مساحة العمل: /root/workspace (مع اختصار /root/workspace/sdcard)"
                     ));
                 }).start();
             } else {
@@ -657,13 +753,11 @@ public class MainActivity extends Activity {
         }
         envTaskBusy = true;
         setEnvLiveStatus("جاري تنفيذ: " + label + "...");
-        appendTerminalLine("\n$ " + bashCmd);
+        appendTerminalLine("$ " + bashCmd);
 
         new Thread(() -> {
             try {
-                int code = LinuxEnv.runCommandBlocking(this, bashCmd, line -> {
-                    appendTerminalLine(line);
-                });
+                int code = LinuxEnv.runCommandBlocking(this, bashCmd, this::appendTerminalLine);
                 if (code == 0) {
                     setEnvLiveStatus("تمت العملية بنجاح: " + label);
                 } else {
@@ -696,9 +790,11 @@ public class MainActivity extends Activity {
 
         termInput.setText("");
         termStatusText.setText("جاري تنفيذ الأمر: " + cmd);
-        appendTerminalLine("\nroot@debian:~# " + cmd);
+        appendTerminalLine("root@debian:~# " + cmd);
 
         new Thread(() -> {
+            String lastNonEmpty = null;
+            int count = 0;
             try {
                 Process p = LinuxEnv.startInteractiveCommand(this, cmd);
                 activeTermProcess = p;
@@ -707,12 +803,27 @@ public class MainActivity extends Activity {
                     String line;
                     while ((line = br.readLine()) != null) {
                         appendTerminalLine(line);
+                        count++;
+                        if (!line.trim().isEmpty()) {
+                            lastNonEmpty = line.trim();
+                        }
                     }
                 }
                 int code = p.waitFor();
-                runOnUiThread(() -> termStatusText.setText(
-                        code == 0 ? "انتهى الأمر بنجاح." : "انتهى الأمر بكود خطأ: " + code
-                ));
+                final String summary = lastNonEmpty;
+                final int lineCount = count;
+                runOnUiThread(() -> {
+                    if (code == 0) {
+                        if (summary != null) {
+                            termStatusText.setText("انتهى الأمر (" + lineCount + " سطر). آخر سطر: " + summary);
+                        } else {
+                            termStatusText.setText("انتهى الأمر بنجاح بدون مخرجات.");
+                        }
+                    } else {
+                        termStatusText.setText("انتهى الأمر بكود خطأ " + code
+                                + (summary != null ? ". آخر سطر: " + summary : ""));
+                    }
+                });
             } catch (Exception e) {
                 appendTerminalLine("[خطأ] " + e.getMessage());
                 runOnUiThread(() -> termStatusText.setText("فشل تشغيل الأمر: " + e.getMessage()));
@@ -734,16 +845,17 @@ public class MainActivity extends Activity {
     }
 
     private void appendTerminalLine(String line) {
+        if (line == null) return;
         runOnUiThread(() -> {
-            if (termBuffer.length() > 80000) {
-                termBuffer.delete(0, 20000);
+            while (termLines.size() >= MAX_TERM_LINES) {
+                termLines.remove(0);
             }
-            termBuffer.append(line).append('\n');
-            if (termOutputText != null) {
-                termOutputText.setText(termBuffer.toString());
+            termLines.add(line);
+            if (termAdapter != null) {
+                termAdapter.notifyDataSetChanged();
             }
-            if (termScroll != null) {
-                termScroll.post(() -> termScroll.fullScroll(View.FOCUS_DOWN));
+            if (termListView != null && !termLines.isEmpty()) {
+                termListView.setSelection(termLines.size() - 1);
             }
         });
     }
@@ -986,7 +1098,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // UI Helper Builders
     private Button makeTabButton(String label, String contentDesc) {
         Button btn = new Button(this);
         btn.setText(label);
@@ -1011,8 +1122,8 @@ public class MainActivity extends Activity {
         btn.setAllCaps(false);
         btn.setMinWidth(dp(48));
         btn.setMinHeight(dp(48));
-        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        btn.setPadding(dp(10), dp(4), dp(10), dp(4));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        btn.setPadding(dp(6), dp(4), dp(6), dp(4));
         return btn;
     }
 
@@ -1021,7 +1132,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
         );
-        lp.setMargins(dp(3), 0, dp(3), 0);
+        lp.setMargins(dp(2), 0, dp(2), 0);
         btn.setLayoutParams(lp);
         return btn;
     }
