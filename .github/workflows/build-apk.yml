@@ -20,12 +20,13 @@ jobs:
           java-version: '17'
 
       - name: Restore persistent signing keystore
-        if: ${{ secrets.KEYSTORE_B64 != '' }}
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          mkdir -p build
-          printf '%s' "$KEYSTORE_B64" | base64 -d > build/debug.keystore
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            mkdir -p build
+            printf '%s' "$KEYSTORE_B64" | base64 -d > build/debug.keystore
+          fi
 
       - name: Download native Antigravity binary
         env:
