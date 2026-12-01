@@ -7,7 +7,9 @@ import android.system.ErrnoException;
 import android.system.Os;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -25,6 +27,10 @@ public final class LinuxEnv {
 
     public static final String DEBIAN_ROOTFS_URL =
             "https://github.com/termux/proot-distro/releases/download/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz";
+
+    public static final String CORE_APT_PACKAGES =
+            "bash curl ca-certificates git nodejs npm python3 python3-pip python3-venv "
+                    + "tmux openssh-client sqlite3 jq unzip ffmpeg build-essential";
 
     public interface StatusListener {
         void onStatus(String message);
@@ -53,6 +59,28 @@ public final class LinuxEnv {
         return d;
     }
 
+    public static File getPersistentSshDir(Context ctx) {
+        File d = new File(ctx.getFilesDir(), ".ssh");
+        if (!d.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            d.mkdirs();
+        }
+        try {
+            Os.chmod(d.getAbsolutePath(), 0700);
+        } catch (ErrnoException ignored) {
+        }
+        return d;
+    }
+
+    public static File getLinuxTmpDir(Context ctx) {
+        File d = new File(ctx.getCacheDir(), "linux-tmp");
+        if (!d.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            d.mkdirs();
+        }
+        return d;
+    }
+
     public static boolean isInstalled(Context ctx) {
         File rootfs = getRootfsDir(ctx);
         return getReadyMarker(ctx).exists() && new File(rootfs, "usr/bin/env").exists();
@@ -62,6 +90,28 @@ public final class LinuxEnv {
         return new File(ctx.getApplicationInfo().nativeLibraryDir, "libproot.so").exists();
     }
 
+    public static void writeBridgeEnvFile(Context ctx, int bridgePort, String token) {
+        File envFile = new File(getLinuxTmpDir(ctx), ".agy_bridge_env");
+        try (FileWriter fw = new FileWriter(envFile)) {
+            fw.write("AGY_BRIDGE_PORT=" + bridgePort + "\n");
+            fw.write("AGY_BRIDGE_TOKEN=" + token + "\n");
+        } catch (IOException ignored) {
+        }
+        try {
+            Os.chmod(envFile.getAbsolutePath(), 0600);
+        } catch (ErrnoException ignored) {
+        }
+    }
+
+    public static void ensureRuntimeHelpers(Context ctx) {
+        File rootfs = getRootfsDir(ctx);
+        if (!rootfs.exists()) return;
+        try {
+            configureRootfsBase(ctx, rootfs);
+        } catch (IOException ignored) {
+        }
+    }
+
     public static ProcessBuilder buildProotProcess(Context ctx, String cwdInLinux, String... command) {
         String libDir = ctx.getApplicationInfo().nativeLibraryDir;
         File prootBin = new File(libDir, "libproot.so");
@@ -69,16 +119,18 @@ public final class LinuxEnv {
         File loader32 = new File(libDir, "libproot_loader32.so");
         File rootfs = getRootfsDir(ctx);
         File prootTmp = new File(ctx.getCacheDir(), "proot-tmp");
-        File linuxTmp = new File(ctx.getCacheDir(), "linux-tmp");
+        File linuxTmp = getLinuxTmpDir(ctx);
         File geminiDir = getPersistentGeminiDir(ctx);
+        File sshDir = getPersistentSshDir(ctx);
         File workspace = new File(rootfs, "root/workspace");
+        File rootSsh = new File(rootfs, "root/.ssh");
 
         //noinspection ResultOfMethodCallIgnored
         prootTmp.mkdirs();
         //noinspection ResultOfMethodCallIgnored
-        linuxTmp.mkdirs();
-        //noinspection ResultOfMethodCallIgnored
         workspace.mkdirs();
+        //noinspection ResultOfMethodCallIgnored
+        rootSsh.mkdirs();
 
         List<String> args = new ArrayList<>();
         args.add(prootBin.getAbsolutePath());
@@ -104,6 +156,8 @@ public final class LinuxEnv {
         args.add(libDir + ":" + libDir);
         args.add("-b");
         args.add(geminiDir.getAbsolutePath() + ":/root/.gemini");
+        args.add("-b");
+        args.add(sshDir.getAbsolutePath() + ":/root/.ssh");
         args.add("-b");
         args.add(linuxTmp.getAbsolutePath() + ":/tmp");
 
@@ -178,23 +232,22 @@ public final class LinuxEnv {
             archive.delete();
         }
 
-        emit(listener, "جاري تحميل صورة Debian ARM64 (~34 ميجابايت)...");
+        emit(listener, "الخطوة 1 من 4: جاري تحميل صورة Debian ARM64 (~34 ميجابايت)...");
         downloadWithProgress(DEBIAN_ROOTFS_URL, archive, listener);
 
-        emit(listener, "جاري تنظيف المجلد القديم وتحضير الفك...");
+        emit(listener, "الخطوة 2 من 4: جاري فك ضغط نظام Debian...");
         deleteRecursive(rootfs);
         if (!rootfs.mkdirs()) {
             throw new IOException("تعذر إنشاء مجلد بيئة لينكس.");
         }
 
-        emit(listener, "جاري فك ضغط نظام Debian...");
         ProcessBuilder xzPb = new ProcessBuilder(xzBin.getAbsolutePath(), "-dc", archive.getAbsolutePath());
         xzPb.environment().remove("LD_LIBRARY_PATH");
         Process xzProc = xzPb.start();
         try {
             TarExtractor.extract(xzProc.getInputStream(), rootfs, 1, (files, bytes) -> {
                 long mb = bytes / (1024 * 1024);
-                emit(listener, "جاري فك الملفات: " + files + " ملف (" + mb + " ميجابايت)");
+                emit(listener, "فك ملفات Debian: " + files + " ملف (" + mb + " ميجابايت)");
             });
             int xzCode = xzProc.waitFor();
             if (xzCode != 0) {
@@ -209,32 +262,122 @@ public final class LinuxEnv {
             archive.delete();
         }
 
-        emit(listener, "جاري تهيئة الشبكة ومساحة العمل...");
+        emit(listener, "الخطوة 3 من 4: جاري تهيئة مساحة العمل وجسر أندرويد وملفات الإعداد...");
         configureRootfsBase(ctx, rootfs);
 
-        emit(listener, "جاري تثبيت الباقة الأساسية (bash و git و python3 و pip و curl)...");
-        String setupScript =
-                "apt-get update && "
-                + "apt-get install -y --no-install-recommends "
-                + "bash curl ca-certificates git python3 python3-pip python3-venv && "
-                + "rm -f /usr/lib/python*/EXTERNALLY-MANAGED && "
-                + "apt-get clean && rm -rf /var/lib/apt/lists/*";
+        emit(listener, "الخطوة 4 من 4: جاري تثبيت حزمة المطورين الكاملة (13 أداة: Node و Python و Git و tmux و SSH و FFmpeg و GCC و yt-dlp)...");
+        String setupScript = buildFullToolkitInstallCommand()
+                + " && if [ ! -f /root/.ssh/id_ed25519 ]; then "
+                + "mkdir -p /root/.ssh && chmod 700 /root/.ssh && "
+                + "ssh-keygen -t ed25519 -N '' -C 'antigravity-mobile' -f /root/.ssh/id_ed25519; fi";
 
         int code = runCommandBlocking(ctx, setupScript, line -> {
             if (line != null && !line.trim().isEmpty()) {
                 String trimmed = line.trim();
-                if (trimmed.length() > 90) trimmed = trimmed.substring(0, 90);
-                emit(listener, "تثبيت الحزم: " + trimmed);
+                if (trimmed.length() > 95) trimmed = trimmed.substring(0, 95);
+                emit(listener, "تثبيت الحزمة: " + trimmed);
             }
         });
         if (code != 0) {
-            throw new IOException("فشل تثبيت الحزم الأساسية في Debian (كود: " + code + ")");
+            throw new IOException("فشل تثبيت حزمة الأدوات في Debian (كود: " + code + ")");
         }
 
         try (FileWriter fw = new FileWriter(getReadyMarker(ctx))) {
-            fw.write("ready\n");
+            fw.write("ready-v0.3.0\n");
         }
-        emit(listener, "تم تثبيت بيئة Debian بنجاح وجاهزة للاستخدام.");
+        emit(listener, "اكتمل تثبيت بيئة Debian وحزمة الـ 13 أداة ومفتاح SSH بنجاح.");
+    }
+
+    public static String buildFullToolkitInstallCommand() {
+        return "apt-get update && "
+                + "apt-get install -y --no-install-recommends " + CORE_APT_PACKAGES + " && "
+                + "rm -f /usr/lib/python*/EXTERNALLY-MANAGED && "
+                + "(command -v yt-dlp >/dev/null 2>&1 || pip install --no-cache-dir yt-dlp) && "
+                + "apt-get clean && rm -rf /var/lib/apt/lists/* /root/.cache/pip";
+    }
+
+    public static String checkCoreToolkit(Context ctx) {
+        if (!isInstalled(ctx)) {
+            return "بيئة Debian غير مثبتة بعد.";
+        }
+        String checkCmd = "for t in node npm python3 pip git tmux ssh sqlite3 jq unzip ffmpeg gcc make yt-dlp agy-android; do "
+                + "if command -v \"$t\" >/dev/null 2>&1; then "
+                + "echo \"[موجود] $t: $(command -v $t)\"; "
+                + "else echo \"[ناقص] $t\"; fi; done";
+        StringBuilder sb = new StringBuilder();
+        try {
+            runCommandBlocking(ctx, checkCmd, line -> sb.append(line).append('\n'));
+        } catch (IOException e) {
+            return "تعذر فحص الأدوات: " + e.getMessage();
+        }
+        return sb.toString().trim();
+    }
+
+    public static String generateSshKeyIfMissing(Context ctx) {
+        if (!isInstalled(ctx)) {
+            return "يرجى تثبيت بيئة Debian أولاً.";
+        }
+        String cmd = "mkdir -p /root/.ssh && chmod 700 /root/.ssh && "
+                + "if [ -f /root/.ssh/id_ed25519 ]; then "
+                + "echo 'المفتاح موجود بالفعل: /root/.ssh/id_ed25519'; "
+                + "else ssh-keygen -t ed25519 -N '' -C 'antigravity-mobile' -f /root/.ssh/id_ed25519 && "
+                + "chmod 600 /root/.ssh/id_ed25519 && echo 'تم توليد مفتاح ed25519 جديد بنجاح.'; fi";
+        StringBuilder sb = new StringBuilder();
+        try {
+            runCommandBlocking(ctx, cmd, line -> sb.append(line).append('\n'));
+        } catch (IOException e) {
+            return "خطأ في توليد المفتاح: " + e.getMessage();
+        }
+        return sb.toString().trim();
+    }
+
+    public static String readPublicSshKey(Context ctx) {
+        File pub = new File(getPersistentSshDir(ctx), "id_ed25519.pub");
+        if (!pub.exists()) {
+            return null;
+        }
+        try (FileInputStream fis = new FileInputStream(pub);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[2048];
+            int n;
+            while ((n = fis.read(buf)) != -1) bos.write(buf, 0, n);
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8).trim();
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    public static void addVpsHostConfig(Context ctx, String alias, String host, String user, int port)
+            throws IOException {
+        File cfg = new File(getPersistentSshDir(ctx), "config");
+        String block = "\nHost " + alias.trim() + "\n"
+                + "    HostName " + host.trim() + "\n"
+                + "    User " + user.trim() + "\n"
+                + "    Port " + port + "\n"
+                + "    IdentityFile /root/.ssh/id_ed25519\n"
+                + "    ServerAliveInterval 60\n";
+        try (FileOutputStream fos = new FileOutputStream(cfg, true)) {
+            fos.write(block.getBytes(StandardCharsets.UTF_8));
+        }
+        try {
+            Os.chmod(cfg.getAbsolutePath(), 0600);
+        } catch (ErrnoException ignored) {
+        }
+    }
+
+    public static String readSshConfig(Context ctx) {
+        File cfg = new File(getPersistentSshDir(ctx), "config");
+        if (!cfg.exists()) return "لا توجد اختصارات VPS محفوظة بعد.";
+        try (FileInputStream fis = new FileInputStream(cfg);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = fis.read(buf)) != -1) bos.write(buf, 0, n);
+            String txt = new String(bos.toByteArray(), StandardCharsets.UTF_8).trim();
+            return txt.isEmpty() ? "لا توجد اختصارات VPS محفوظة بعد." : txt;
+        } catch (IOException e) {
+            return "تعذر قراءة ملف إعدادات SSH: " + e.getMessage();
+        }
     }
 
     private static void configureRootfsBase(Context ctx, File rootfs) throws IOException {
@@ -256,13 +399,64 @@ public final class LinuxEnv {
             }
         }
 
-        File workspace = new File(rootfs, "root/workspace");
+        File rootDir = new File(rootfs, "root");
+        File workspace = new File(rootDir, "workspace");
         //noinspection ResultOfMethodCallIgnored
         workspace.mkdirs();
-        File rootGemini = new File(rootfs, "root/.gemini");
+        File rootGemini = new File(rootDir, ".gemini");
         //noinspection ResultOfMethodCallIgnored
         rootGemini.mkdirs();
+        File rootSsh = new File(rootDir, ".ssh");
+        //noinspection ResultOfMethodCallIgnored
+        rootSsh.mkdirs();
         getPersistentGeminiDir(ctx);
+        getPersistentSshDir(ctx);
+
+        File bashrc = new File(rootDir, ".bashrc");
+        try (FileWriter fw = new FileWriter(bashrc)) {
+            fw.write("export LANG=C.UTF-8\n");
+            fw.write("export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n");
+            fw.write("export WORKSPACE=/root/workspace\n");
+            fw.write("if [ \"$PWD\" = \"/root\" ] && [ -d /root/workspace ]; then cd /root/workspace; fi\n");
+        }
+
+        File tmuxConf = new File(rootDir, ".tmux.conf");
+        if (!tmuxConf.exists()) {
+            try (FileWriter fw = new FileWriter(tmuxConf)) {
+                fw.write("set -g default-terminal \"screen-256color\"\n");
+                fw.write("set -g history-limit 10000\n");
+                fw.write("set -g mouse off\n");
+                fw.write("set -g status-left \"[AGY] \"\n");
+            }
+        }
+
+        // Install lightweight agy-android CLI bridge inside /usr/local/bin/agy-android
+        File localBin = new File(rootfs, "usr/local/bin");
+        //noinspection ResultOfMethodCallIgnored
+        localBin.mkdirs();
+        File cliFile = new File(localBin, "agy-android");
+        try (FileWriter fw = new FileWriter(cliFile)) {
+            fw.write("#!/bin/sh\n");
+            fw.write("set -e\n");
+            fw.write("if [ ! -f /tmp/.agy_bridge_env ]; then echo 'Android Bridge env not ready' >&2; exit 1; fi\n");
+            fw.write(". /tmp/.agy_bridge_env\n");
+            fw.write("BASE=\"http://127.0.0.1:${AGY_BRIDGE_PORT}\"\n");
+            fw.write("AUTH=\"Authorization: Bearer ${AGY_BRIDGE_TOKEN}\"\n");
+            fw.write("CMD=\"${1:-help}\"\n");
+            fw.write("case \"$CMD\" in\n");
+            fw.write("  battery) curl -sS -H \"$AUTH\" \"$BASE/api/battery\"; echo ;;\n");
+            fw.write("  network) curl -sS -H \"$AUTH\" \"$BASE/api/network\"; echo ;;\n");
+            fw.write("  clip-get) curl -sS -H \"$AUTH\" \"$BASE/api/clipboard\"; echo ;;\n");
+            fw.write("  clip-set) shift; TXT=\"$*\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"text\": sys.argv[1]}))' \"$TXT\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/clipboard\"; echo ;;\n");
+            fw.write("  notify) TITLE=\"${2:-Antigravity}\"; MSG=\"${3:-Done}\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"title\": sys.argv[1], \"message\": sys.argv[2]}))' \"$TITLE\" \"$MSG\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/notify\"; echo ;;\n");
+            fw.write("  open) TARGET=\"${2:-}\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"target\": sys.argv[1]}))' \"$TARGET\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/open\"; echo ;;\n");
+            fw.write("  *) echo 'Usage: agy-android {battery|network|clip-get|clip-set <text>|notify <title> <msg>|open <url|/sdcard/path>}' ;;\n");
+            fw.write("esac\n");
+        }
+        try {
+            Os.chmod(cliFile.getAbsolutePath(), 0755);
+        } catch (ErrnoException ignored) {
+        }
     }
 
     public static int runCommandBlocking(Context ctx, String bashCommand, OutputListener out) throws IOException {
@@ -352,7 +546,6 @@ public final class LinuxEnv {
     private static long dirSizeBytes(File f) {
         if (f == null || !f.exists()) return 0;
         try {
-            // Avoid following symlinks into /sdcard or loops
             if (isSymlink(f)) return 0;
         } catch (IOException ignored) {
             return 0;
@@ -399,7 +592,7 @@ public final class LinuxEnv {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             conn.setInstanceFollowRedirects(false);
-            conn.setRequestProperty("User-Agent", "AntigravityMobile/0.2.0");
+            conn.setRequestProperty("User-Agent", "AntigravityMobile/0.3.0");
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");

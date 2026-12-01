@@ -5,11 +5,14 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -35,12 +38,15 @@ public class HubService extends Service {
     public static final String ACTION_AUTH_URL = "com.ahmed.agyhub.mobile.ACTION_AUTH_URL";
     public static final String ACTION_STOP = "com.ahmed.agyhub.mobile.ACTION_STOP";
     public static final String ACTION_RESTART = "com.ahmed.agyhub.mobile.ACTION_RESTART";
+    public static final String ACTION_TOGGLE_WAKELOCK = "com.ahmed.agyhub.mobile.ACTION_TOGGLE_WAKELOCK";
 
     public static final String EXTRA_PORT = "port";
     public static final String EXTRA_MESSAGE = "message";
     public static final String EXTRA_URL = "url";
     public static final String EXTRA_LINUX_MODE = "linux_mode";
 
+    private static final String PREFS_NAME = "agy_service_prefs";
+    private static final String PREF_WAKELOCK = "wakelock_enabled";
     private static final String CHANNEL_ID = "agy_hub_channel";
     private static final int NOTIF_ID = 4410;
     private static final int PORT_START = 4410;
@@ -56,21 +62,37 @@ public class HubService extends Service {
     public static volatile int activePort = -1;
     public static volatile String activeUrl = null;
     public static volatile boolean runningInDebian = false;
+    public static volatile boolean wakeLockActive = false;
+    public static volatile AndroidBridgeServer activeBridge = null;
 
     private volatile boolean stopping = false;
     private volatile Process hubProcess;
     private Thread logThread;
     private Thread pollThread;
+    private PowerManager.WakeLock wakeLock;
+    private AndroidBridgeServer bridgeServer;
     private final Deque<String> recentLines = new ArrayDeque<>(40);
 
     public static boolean isRunning() {
         return running && activePort > 0 && activeUrl != null;
     }
 
+    public static boolean isWakeLockPreferred(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        return sp.getBoolean(PREF_WAKELOCK, true);
+    }
+
+    public static void setWakeLockPreferred(Context ctx, boolean enabled) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        sp.edit().putBoolean(PREF_WAKELOCK, enabled).apply();
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         createNotificationChannel();
+        ensureBridgeStarted();
+        applyWakeLockPreference();
     }
 
     @Override
@@ -80,7 +102,19 @@ public class HubService extends Service {
             return START_NOT_STICKY;
         }
 
-        Notification notif = buildNotification("خادم أنتي جرافيتي يعمل");
+        if (intent != null && ACTION_TOGGLE_WAKELOCK.equals(intent.getAction())) {
+            boolean next = !isWakeLockPreferred(this);
+            setWakeLockPreferred(this, next);
+            applyWakeLockPreference();
+            updateNotification(buildStatusSummary());
+            sendStateRefresh();
+            return START_STICKY;
+        }
+
+        ensureBridgeStarted();
+        applyWakeLockPreference();
+
+        Notification notif = buildNotification(buildStatusSummary());
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
@@ -100,6 +134,65 @@ public class HubService extends Service {
         }
 
         return START_STICKY;
+    }
+
+    private void ensureBridgeStarted() {
+        if (bridgeServer == null) {
+            bridgeServer = new AndroidBridgeServer(this);
+        }
+        if (bridgeServer.getPort() <= 0 && bridgeServer.start()) {
+            activeBridge = bridgeServer;
+            LinuxEnv.writeBridgeEnvFile(this, bridgeServer.getPort(), bridgeServer.getAuthToken());
+            McpConfigManager.upsertAndroidBridge(this, bridgeServer.getMcpUrl(), bridgeServer.getAuthToken());
+        } else if (bridgeServer.getPort() > 0) {
+            activeBridge = bridgeServer;
+            LinuxEnv.writeBridgeEnvFile(this, bridgeServer.getPort(), bridgeServer.getAuthToken());
+            McpConfigManager.upsertAndroidBridge(this, bridgeServer.getMcpUrl(), bridgeServer.getAuthToken());
+        }
+    }
+
+    private void applyWakeLockPreference() {
+        boolean want = isWakeLockPreferred(this);
+        if (want) {
+            if (wakeLock == null) {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null) {
+                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AntigravityMobile::HubWakeLock");
+                    wakeLock.setReferenceCounted(false);
+                }
+            }
+            if (wakeLock != null && !wakeLock.isHeld()) {
+                wakeLock.acquire();
+            }
+            wakeLockActive = wakeLock != null && wakeLock.isHeld();
+        } else {
+            releaseWakeLock();
+        }
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            try {
+                wakeLock.release();
+            } catch (RuntimeException ignored) {
+            }
+        }
+        wakeLockActive = false;
+    }
+
+    private String buildStatusSummary() {
+        String mode = runningInDebian ? "Debian لينكس" : "الوضع الأساسي";
+        String wl = wakeLockActive ? " | WakeLock مفعّل" : " | WakeLock متوقف";
+        if (activePort > 0) {
+            return mode + " (منفذ " + activePort + ")" + wl;
+        }
+        return "جاري تشغيل خادم أنتي جرافيتي" + wl;
+    }
+
+    private void sendStateRefresh() {
+        if (isRunning()) {
+            sendReadyBroadcast(activePort, activeUrl, runningInDebian);
+        }
     }
 
     private void stopCurrentProcess() {
@@ -132,6 +225,8 @@ public class HubService extends Service {
         activeUrl = null;
 
         new Thread(() -> {
+            ensureBridgeStarted();
+
             File bin = new File(getApplicationInfo().nativeLibraryDir, "libantigravity.so");
             if (!bin.exists()) {
                 sendErrorBroadcast("الملف التنفيذي للخادم غير موجود: " + bin.getAbsolutePath());
@@ -156,12 +251,15 @@ public class HubService extends Service {
             try {
                 ProcessBuilder pb;
                 if (useDebian) {
+                    LinuxEnv.ensureRuntimeHelpers(this);
                     pb = LinuxEnv.buildProotProcess(
                             this,
                             "/root/workspace",
                             bin.getAbsolutePath(),
                             "--hub",
                             "--hub-port=" + port,
+                            "--add-dir",
+                            "/root/workspace",
                             "--add-dir",
                             "/sdcard"
                     );
@@ -262,8 +360,7 @@ public class HubService extends Service {
                         activePort = detectedPort;
                         activeUrl = normalizedUrl;
                         running = true;
-                        String modeLabel = useDebian ? "بيئة Debian لينكس" : "الوضع الأساسي";
-                        updateNotification("أنتي جرافيتي يعمل (" + modeLabel + ") منفذ " + detectedPort);
+                        updateNotification(buildStatusSummary());
                         sendReadyBroadcast(detectedPort, normalizedUrl, useDebian);
                     }
 
@@ -311,8 +408,7 @@ public class HubService extends Service {
                             activePort = port;
                             activeUrl = probeUrl;
                             running = true;
-                            String modeLabel = useDebian ? "بيئة Debian لينكس" : "الوضع الأساسي";
-                            updateNotification("أنتي جرافيتي يعمل (" + modeLabel + ") منفذ " + port);
+                            updateNotification(buildStatusSummary());
                             sendReadyBroadcast(port, probeUrl, useDebian);
                             return;
                         }
@@ -407,7 +503,7 @@ public class HubService extends Service {
                     "خادم أنتي جرافيتي",
                     NotificationManager.IMPORTANCE_LOW
             );
-            channel.setDescription("إشعار تشغيل خادم أنتي جرافيتي في الخلفية");
+            channel.setDescription("إشعار تشغيل خادم أنتي جرافيتي وجسر أندرويد في الخلفية");
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null) {
                 nm.createNotificationChannel(channel);
@@ -432,6 +528,10 @@ public class HubService extends Service {
         openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent openPi = PendingIntent.getActivity(this, 0, openIntent, piFlags);
 
+        Intent wlIntent = new Intent(this, HubService.class);
+        wlIntent.setAction(ACTION_TOGGLE_WAKELOCK);
+        PendingIntent wlPi = PendingIntent.getService(this, 2, wlIntent, piFlags);
+
         Intent stopIntent = new Intent(this, HubService.class);
         stopIntent.setAction(ACTION_STOP);
         PendingIntent stopPi = PendingIntent.getService(this, 1, stopIntent, piFlags);
@@ -440,12 +540,15 @@ public class HubService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
 
+        String wlLabel = wakeLockActive ? "إيقاف WakeLock" : "تشغيل WakeLock";
+
         return builder
                 .setContentTitle("أنتي جرافيتي")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentIntent(openPi)
                 .setOngoing(true)
+                .addAction(new Notification.Action.Builder(0, wlLabel, wlPi).build())
                 .addAction(new Notification.Action.Builder(0, "إيقاف", stopPi).build())
                 .build();
     }
@@ -453,6 +556,12 @@ public class HubService extends Service {
     @Override
     public void onDestroy() {
         stopCurrentProcess();
+        if (bridgeServer != null) {
+            bridgeServer.stop();
+            bridgeServer = null;
+        }
+        activeBridge = null;
+        releaseWakeLock();
         super.onDestroy();
     }
 
