@@ -39,11 +39,13 @@ public class HubService extends Service {
     public static final String ACTION_STOP = "com.ahmed.agyhub.mobile.ACTION_STOP";
     public static final String ACTION_RESTART = "com.ahmed.agyhub.mobile.ACTION_RESTART";
     public static final String ACTION_TOGGLE_WAKELOCK = "com.ahmed.agyhub.mobile.ACTION_TOGGLE_WAKELOCK";
+    public static final String ACTION_SET_WAKELOCK = "com.ahmed.agyhub.mobile.ACTION_SET_WAKELOCK";
 
     public static final String EXTRA_PORT = "port";
     public static final String EXTRA_MESSAGE = "message";
     public static final String EXTRA_URL = "url";
     public static final String EXTRA_LINUX_MODE = "linux_mode";
+    public static final String EXTRA_ENABLED = "enabled";
 
     private static final String PREFS_NAME = "agy_service_prefs";
     private static final String PREF_WAKELOCK = "wakelock_enabled";
@@ -105,6 +107,15 @@ public class HubService extends Service {
         if (intent != null && ACTION_TOGGLE_WAKELOCK.equals(intent.getAction())) {
             boolean next = !isWakeLockPreferred(this);
             setWakeLockPreferred(this, next);
+            applyWakeLockPreference();
+            updateNotification(buildStatusSummary());
+            sendStateRefresh();
+            return START_STICKY;
+        }
+
+        if (intent != null && ACTION_SET_WAKELOCK.equals(intent.getAction())) {
+            boolean enabled = intent.getBooleanExtra(EXTRA_ENABLED, true);
+            setWakeLockPreferred(this, enabled);
             applyWakeLockPreference();
             updateNotification(buildStatusSummary());
             sendStateRefresh();

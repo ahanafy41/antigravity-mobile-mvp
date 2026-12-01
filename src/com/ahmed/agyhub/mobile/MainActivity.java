@@ -73,7 +73,15 @@ public class MainActivity extends Activity {
     private static final int REQ_STARTUP_PERMS = 1001;
     private static final int REQ_MIC_FOR_WEB = 1002;
     private static final int REQ_STORAGE_LEGACY = 1003;
+    private static final int REQ_LOCATION_PERM = 1004;
     private static final int MAX_TERM_LINES = 1500;
+
+    private static final int SETTINGS_MENU = 0;
+    private static final int SETTINGS_LINUX = 1;
+    private static final int SETTINGS_BRIDGE = 2;
+    private static final int SETTINGS_REMOTE = 3;
+    private static final int SETTINGS_PERMS = 4;
+    private static final int SETTINGS_SERVER = 5;
 
     private static final String MAIN_JS_OLD = "if(!c&&d.current.size===0)return f.current=a;";
     private static final String MAIN_JS_NEW = "return a;";
@@ -87,7 +95,7 @@ public class MainActivity extends Activity {
     private static final int COLOR_TEXT = Color.parseColor("#F8FAFC");
     private static final int COLOR_MUTED = Color.parseColor("#CBD5E1");
 
-    // Root views & First-Run Auto-Setup
+    // Root & First-Run Auto-Setup
     private View tabBar;
     private View mainContentFrame;
     private View setupPane;
@@ -101,6 +109,30 @@ public class MainActivity extends Activity {
     private View hubPane;
     private View termPane;
     private View settingsPane;
+
+    // Settings multi-screen stack
+    private final View[] settingsScreens = new View[6];
+    private int currentSettingsScreen = SETTINGS_MENU;
+    private TextView envSummaryText;
+    private TextView envLiveStatusText;
+    private TextView linuxOutputText;
+    private TextView bridgeOutputText;
+    private TextView remoteOutputText;
+    private TextView permsOutputText;
+    private TextView serverLogText;
+
+    // Settings dynamic buttons
+    private Button wakeLockBtn;
+    private Button bridgeBatteryBtn;
+    private Button bridgeNetworkBtn;
+    private Button bridgeClipboardBtn;
+    private Button bridgeNotifyBtn;
+    private Button bridgeIntentsBtn;
+    private Button bridgeHardwareBtn;
+    private Button micPermBtn;
+    private Button locPermBtn;
+    private Button storagePermBtn;
+    private Button batteryPermBtn;
 
     // Tab 1: Hub
     private TextView hubStatusText;
@@ -117,22 +149,8 @@ public class MainActivity extends Activity {
     private EditText termInput;
     private volatile Process activeTermProcess = null;
 
-    // Tab 3: Settings & System Controls
-    private TextView envSummaryText;
-    private TextView envLiveStatusText;
-    private Button wakeLockBtn;
-    private Button bridgeBatteryBtn;
-    private Button bridgeNetworkBtn;
-    private Button bridgeClipboardBtn;
-    private Button bridgeNotifyBtn;
-    private Button bridgeIntentsBtn;
-    private Button micPermBtn;
-    private Button storagePermBtn;
-    private Button batteryPermBtn;
-    private TextView logViewerText;
     private volatile boolean envTaskBusy = false;
     private boolean hadAllFilesPermission = false;
-
     private volatile String cachedMainJsUrl = null;
     private volatile byte[] cachedMainJsBytes = null;
     private volatile String lastOpenedAuthUrl = null;
@@ -191,7 +209,7 @@ public class MainActivity extends Activity {
         boolean nowHasAllFiles = hasAllFilesPermission();
         if (!hadAllFilesPermission && nowHasAllFiles) {
             hadAllFilesPermission = true;
-            Toast.makeText(this, "تم تفعيل إذن الملفات، جاري إعادة التشغيل لتفعيل /sdcard", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "تم تفعيل إذن الملفات، جاري إعادة التشغيل لتفعيل التخزين", Toast.LENGTH_SHORT).show();
             relaunchAppCleanly();
             return;
         }
@@ -287,11 +305,14 @@ public class MainActivity extends Activity {
 
         tabHubBtn = makeTabButton("أنتي جرافيتي", "تبويب واجهة أنتي جرافيتي الرئيسية");
         tabTermBtn = makeTabButton("التيرمينال", "تبويب تيرمينال لينكس وجلسات tmux");
-        tabSettingsBtn = makeTabButton("الإعدادات", "تبويب إعدادات بيئة لينكس والجسر والربط السحابي");
+        tabSettingsBtn = makeTabButton("الإعدادات", "تبويب أقسام الإعدادات المنظمة");
 
         tabHubBtn.setOnClickListener(v -> selectTab(0));
         tabTermBtn.setOnClickListener(v -> selectTab(1));
-        tabSettingsBtn.setOnClickListener(v -> selectTab(2));
+        tabSettingsBtn.setOnClickListener(v -> {
+            selectTab(2);
+            showSettingsScreen(SETTINGS_MENU);
+        });
 
         bar.addView(tabHubBtn);
         bar.addView(tabTermBtn);
@@ -338,7 +359,7 @@ public class MainActivity extends Activity {
         pane.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("يتم الآن تلقائياً تحميل بيئة Debian ARM64 وتثبيت الـ 13 أداة الأساسية (Node و Python و Git و tmux و SSH و FFmpeg و GCC و yt-dlp) وتوليد مفتاح SSH قبل فتح الواجهة.");
+        subtitle.setText("يتم الآن تلقائياً تحميل بيئة Debian ARM64 وتثبيت الـ 13 أداة الأساسية وتوليد مفتاح SSH قبل فتح الواجهة.");
         subtitle.setTextColor(COLOR_MUTED);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
@@ -512,7 +533,7 @@ public class MainActivity extends Activity {
         pane.addView(termListView);
 
         termInput = new EditText(this);
-        termInput.setHint("اكتب أمر لينكس هنا (مثل: agy-android battery أو tmux ls)");
+        termInput.setHint("اكتب أمر لينكس هنا (مثل: agy-android battery أو agy-android torch on)");
         termInput.setHintTextColor(Color.parseColor("#94A3B8"));
         termInput.setTextColor(COLOR_TEXT);
         termInput.setBackgroundColor(COLOR_SURFACE);
@@ -537,7 +558,6 @@ public class MainActivity extends Activity {
         });
         pane.addView(termInput);
 
-        // Row 1: main terminal actions
         LinearLayout actions1 = new LinearLayout(this);
         actions1.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams act1Lp = new LinearLayout.LayoutParams(
@@ -578,7 +598,6 @@ public class MainActivity extends Activity {
         actions1.addView(clearBtn);
         pane.addView(actions1);
 
-        // Row 2: tmux persistence shortcuts
         LinearLayout actions2 = new LinearLayout(this);
         actions2.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams act2Lp = new LinearLayout.LayoutParams(
@@ -621,69 +640,211 @@ public class MainActivity extends Activity {
         termStatusText.setText("لا توجد مخرجات بعد.");
     }
 
+    /**
+     * Multi-screen organized Settings tab:
+     * Main Menu (5 clear category cards) + 5 focused sub-screens with Back navigation.
+     */
     private View buildSettingsPane() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setLayoutParams(new FrameLayout.LayoutParams(
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setPadding(dp(12), dp(12), dp(12), dp(24));
-
-        // Section 1: Linux Environment & 13-Tool Core Toolkit
-        container.addView(makeSectionHeading("1. بيئة لينكس وحزمة المطورين (13 أداة)"));
-
-        envSummaryText = new TextView(this);
-        envSummaryText.setTextColor(COLOR_TEXT);
-        envSummaryText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        envSummaryText.setPadding(dp(4), dp(4), dp(4), dp(6));
-        container.addView(envSummaryText);
-
+        // Persistent live status banner for screen readers across all Settings sub-screens
         envLiveStatusText = new TextView(this);
-        envLiveStatusText.setText("الحالة: جاهز.");
+        envLiveStatusText.setText("الإعدادات جاهزة. اختر القسم المطلوب.");
         envLiveStatusText.setTextColor(Color.parseColor("#38BDF8"));
+        envLiveStatusText.setBackgroundColor(Color.parseColor("#162033"));
         envLiveStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         envLiveStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        envLiveStatusText.setPadding(dp(4), dp(4), dp(4), dp(8));
-        container.addView(envLiveStatusText);
+        envLiveStatusText.setPadding(dp(12), dp(8), dp(12), dp(8));
+        wrapper.addView(envLiveStatusText);
 
-        Button checkToolkitBtn = makeFullWidthButton("فحص حالة حزمة المطورين (13 أداة + agy-android)", COLOR_PRIMARY);
+        FrameLayout stack = new FrameLayout(this);
+        stack.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ));
+
+        settingsScreens[SETTINGS_MENU] = buildSettingsMenuScreen();
+        settingsScreens[SETTINGS_LINUX] = buildSettingsLinuxScreen();
+        settingsScreens[SETTINGS_BRIDGE] = buildSettingsBridgeScreen();
+        settingsScreens[SETTINGS_REMOTE] = buildSettingsRemoteScreen();
+        settingsScreens[SETTINGS_PERMS] = buildSettingsPermsScreen();
+        settingsScreens[SETTINGS_SERVER] = buildSettingsServerScreen();
+
+        for (View s : settingsScreens) {
+            stack.addView(s);
+        }
+        wrapper.addView(stack);
+        showSettingsScreen(SETTINGS_MENU);
+        return wrapper;
+    }
+
+    private View buildSettingsMenuScreen() {
+        ScrollView scroll = makeSubScroll();
+        LinearLayout col = makeSubColumn();
+
+        col.addView(makeSectionHeading("أقسام الإعدادات"));
+
+        envSummaryText = new TextView(this);
+        envSummaryText.setTextColor(COLOR_MUTED);
+        envSummaryText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        envSummaryText.setPadding(dp(4), dp(4), dp(4), dp(10));
+        col.addView(envSummaryText);
+
+        Button b1 = makeMenuCategoryButton("1. بيئة لينكس وحزمة المطورين (13 أداة)");
+        b1.setOnClickListener(v -> showSettingsScreen(SETTINGS_LINUX));
+        col.addView(b1);
+
+        Button b2 = makeMenuCategoryButton("2. جسر أندرويد (MCP / الهاردوير والصوت والموقع)");
+        b2.setOnClickListener(v -> showSettingsScreen(SETTINGS_BRIDGE));
+        col.addView(b2);
+
+        Button b3 = makeMenuCategoryButton("3. الربط السحابي (Remote MCP و SSH / VPS)");
+        b3.setOnClickListener(v -> showSettingsScreen(SETTINGS_REMOTE));
+        col.addView(b3);
+
+        Button b4 = makeMenuCategoryButton("4. الصلاحيات والطاقة (WakeLock، الموقع، الميكروفون، الملفات)");
+        b4.setOnClickListener(v -> showSettingsScreen(SETTINGS_PERMS));
+        col.addView(b4);
+
+        Button b5 = makeMenuCategoryButton("5. التحكم في الخادم والسجلات (hub.log)");
+        b5.setOnClickListener(v -> showSettingsScreen(SETTINGS_SERVER));
+        col.addView(b5);
+
+        scroll.addView(col);
+        return scroll;
+    }
+
+    private View buildSettingsLinuxScreen() {
+        ScrollView scroll = makeSubScroll();
+        LinearLayout col = makeSubColumn();
+        col.addView(makeSubScreenHeader("بيئة لينكس وحزمة المطورين"));
+
+        Button checkToolkitBtn = makeFullWidthButton("فحص حالة الـ 13 أداة + agy-android", COLOR_PRIMARY);
         checkToolkitBtn.setOnClickListener(v -> {
             setEnvLiveStatus("جاري فحص حالة جميع الأدوات الـ 13...");
             new Thread(() -> {
                 String report = LinuxEnv.checkCoreToolkit(this);
-                setEnvLiveStatus("اكتمل فحص الأدوات. تم عرض النتيجة في العارض بالأسفل.");
-                runOnUiThread(() -> logViewerText.setText(report));
+                setEnvLiveStatus("اكتمل فحص الأدوات.");
+                runOnUiThread(() -> linuxOutputText.setText(report));
             }, "agy-check-toolkit").start();
         });
-        container.addView(checkToolkitBtn);
+        col.addView(checkToolkitBtn);
 
         Button completeToolkitBtn = makeFullWidthButton("تثبيت / استكمال النواقص من الـ 13 أداة", COLOR_SUCCESS);
         completeToolkitBtn.setOnClickListener(v -> runQuickLinuxTool(
                 "استكمال حزمة الـ 13 أداة",
-                LinuxEnv.buildFullToolkitInstallCommand() + " && echo 'اكتمل فحص واستكمال الـ 13 أداة.'"
+                LinuxEnv.buildFullToolkitInstallCommand() + " && echo 'اكتمل فحص واستكمال الـ 13 أداة.'",
+                linuxOutputText
         ));
-        container.addView(completeToolkitBtn);
+        col.addView(completeToolkitBtn);
 
         Button cleanCacheBtn = makeFullWidthButton("تنظيف كاش apt و pip لتوفير المساحة", COLOR_BTN);
         cleanCacheBtn.setOnClickListener(v -> runQuickLinuxTool(
                 "تنظيف الكاش",
-                "apt-get clean && rm -rf /var/lib/apt/lists/* /root/.cache/pip && echo 'تم تنظيف الكاش بنجاح.'"
+                "apt-get clean && rm -rf /var/lib/apt/lists/* /root/.cache/pip && echo 'تم تنظيف الكاش بنجاح.'",
+                linuxOutputText
         ));
-        container.addView(cleanCacheBtn);
+        col.addView(cleanCacheBtn);
 
-        Button reinstallDebianBtn = makeFullWidthButton("إعادة تثبيت بيئة Debian والـ 13 أداة من الصفر", COLOR_BTN);
-        reinstallDebianBtn.setOnClickListener(v -> startManualDebianReinstallTask());
-        container.addView(reinstallDebianBtn);
+        Button reinstallBtn = makeFullWidthButton("إعادة تثبيت بيئة Debian والـ 13 أداة من الصفر", COLOR_BTN);
+        reinstallBtn.setOnClickListener(v -> startManualDebianReinstallTask());
+        col.addView(reinstallBtn);
 
-        Button deleteDebianBtn = makeFullWidthButton("حذف بيئة Debian (مع الحفاظ على حسابك ومفاتيح SSH)", COLOR_DANGER);
-        deleteDebianBtn.setOnClickListener(v -> startDeleteDebianTask());
-        container.addView(deleteDebianBtn);
+        Button deleteBtn = makeFullWidthButton("حذف بيئة Debian (مع الحفاظ على حسابك ومفاتيح SSH)", COLOR_DANGER);
+        deleteBtn.setOnClickListener(v -> startDeleteDebianTask());
+        col.addView(deleteBtn);
 
-        // Section 2: 24/7 Background Persistence
-        container.addView(makeSectionHeading("2. استمرارية التشغيل في الخلفية 24/7"));
+        linuxOutputText = makeOutputBox("نتيجة فحص الأدوات ستظهر هنا.");
+        col.addView(linuxOutputText);
+
+        scroll.addView(col);
+        return scroll;
+    }
+
+    private View buildSettingsBridgeScreen() {
+        ScrollView scroll = makeSubScroll();
+        LinearLayout col = makeSubColumn();
+        col.addView(makeSubScreenHeader("جسر أندرويد الرسمي (MCP / Termux:API)"));
+
+        bridgeBatteryBtn = makeFullWidthButton("صلاحية البطارية", COLOR_BTN);
+        bridgeBatteryBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_BATTERY, "قراءة البطارية"));
+        col.addView(bridgeBatteryBtn);
+
+        bridgeNetworkBtn = makeFullWidthButton("صلاحية الشبكة", COLOR_BTN);
+        bridgeNetworkBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_NETWORK, "قراءة الشبكة"));
+        col.addView(bridgeNetworkBtn);
+
+        bridgeClipboardBtn = makeFullWidthButton("صلاحية الحافظة", COLOR_BTN);
+        bridgeClipboardBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_CLIPBOARD, "الحافظة"));
+        col.addView(bridgeClipboardBtn);
+
+        bridgeNotifyBtn = makeFullWidthButton("صلاحية الإشعارات المحلية", COLOR_BTN);
+        bridgeNotifyBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_NOTIFY, "الإشعارات المحلية"));
+        col.addView(bridgeNotifyBtn);
+
+        bridgeIntentsBtn = makeFullWidthButton("صلاحية فتح الروابط والملفات (Intents)", COLOR_BTN);
+        bridgeIntentsBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_INTENTS, "فتح الروابط والملفات"));
+        col.addView(bridgeIntentsBtn);
+
+        bridgeHardwareBtn = makeFullWidthButton("صلاحية الهاردوير والصوت والموقع (فلاش، اهتزاز، GPS، TTS، صوت)", COLOR_BTN);
+        bridgeHardwareBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_HARDWARE, "الهاردوير والصوت والموقع"));
+        col.addView(bridgeHardwareBtn);
+
+        Button testBridgeBtn = makeFullWidthButton("اختبار جسر أندرويد (بطارية + شبكة + صوت + اهتزاز + Toast)", COLOR_SUCCESS);
+        testBridgeBtn.setOnClickListener(v -> testAndroidBridge());
+        col.addView(testBridgeBtn);
+
+        bridgeOutputText = makeOutputBox("نتيجة اختبار جسر أندرويد ستظهر هنا.");
+        col.addView(bridgeOutputText);
+
+        scroll.addView(col);
+        return scroll;
+    }
+
+    private View buildSettingsRemoteScreen() {
+        ScrollView scroll = makeSubScroll();
+        LinearLayout col = makeSubColumn();
+        col.addView(makeSubScreenHeader("الربط السحابي (Remote MCP و SSH / VPS)"));
+
+        Button addRemoteMcpBtn = makeFullWidthButton("إضافة سيرفر Remote MCP (HTTP)", COLOR_PRIMARY);
+        addRemoteMcpBtn.setOnClickListener(v -> showAddRemoteMcpDialog());
+        col.addView(addRemoteMcpBtn);
+
+        Button listMcpBtn = makeFullWidthButton("عرض وحذف سيرفرات MCP المسجلة", COLOR_BTN);
+        listMcpBtn.setOnClickListener(v -> showManageMcpDialog());
+        col.addView(listMcpBtn);
+
+        Button copySshKeyBtn = makeFullWidthButton("نسخ مفتاح SSH العام (ed25519) للـ VPS و GitHub", COLOR_SUCCESS);
+        copySshKeyBtn.setOnClickListener(v -> copyOrGenerateSshKey());
+        col.addView(copySshKeyBtn);
+
+        Button addVpsBtn = makeFullWidthButton("إضافة اختصار سيرفر VPS إلى ~/.ssh/config", COLOR_BTN);
+        addVpsBtn.setOnClickListener(v -> showAddVpsDialog());
+        col.addView(addVpsBtn);
+
+        Button viewVpsBtn = makeFullWidthButton("عرض اختصارات VPS المحفوظة", COLOR_BTN);
+        viewVpsBtn.setOnClickListener(v -> {
+            String cfg = LinuxEnv.readSshConfig(this);
+            remoteOutputText.setText(cfg);
+            setEnvLiveStatus("تم عرض اختصارات SSH/VPS.");
+        });
+        col.addView(viewVpsBtn);
+
+        remoteOutputText = makeOutputBox("مفتاح SSH واختصارات VPS ستظهر هنا.");
+        col.addView(remoteOutputText);
+
+        scroll.addView(col);
+        return scroll;
+    }
+
+    private View buildSettingsPermsScreen() {
+        ScrollView scroll = makeSubScroll();
+        LinearLayout col = makeSubColumn();
+        col.addView(makeSubScreenHeader("الصلاحيات والطاقة"));
 
         wakeLockBtn = makeFullWidthButton("WakeLock: جاري الفحص...", COLOR_PRIMARY);
         wakeLockBtn.setOnClickListener(v -> {
@@ -692,94 +853,53 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
             else startService(i);
             boolean next = !HubService.isWakeLockPreferred(this);
-            setEnvLiveStatus(next ? "تم تفعيل WakeLock للاستمرارية في الخلفية." : "تم إيقاف WakeLock مؤقتاً.");
+            setEnvLiveStatus(next ? "تم تفعيل WakeLock للاستمرارية 24/7." : "تم إيقاف WakeLock مؤقتاً.");
             wakeLockBtn.postDelayed(this::refreshSettingsState, 300);
         });
-        container.addView(wakeLockBtn);
+        col.addView(wakeLockBtn);
 
         batteryPermBtn = makeFullWidthButton("استثناء التطبيق من تحسين البطارية", COLOR_BTN);
         batteryPermBtn.setOnClickListener(v -> openBatteryOptimizationSettings());
-        container.addView(batteryPermBtn);
-
-        // Section 3: Official Android Bridge (Local MCP Server)
-        container.addView(makeSectionHeading("3. جسر أندرويد الرسمي (Android Bridge MCP)"));
-
-        bridgeBatteryBtn = makeFullWidthButton("صلاحية البطارية للجسر", COLOR_BTN);
-        bridgeBatteryBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_BATTERY, "قراءة البطارية"));
-        container.addView(bridgeBatteryBtn);
-
-        bridgeNetworkBtn = makeFullWidthButton("صلاحية الشبكة للجسر", COLOR_BTN);
-        bridgeNetworkBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_NETWORK, "قراءة الشبكة"));
-        container.addView(bridgeNetworkBtn);
-
-        bridgeClipboardBtn = makeFullWidthButton("صلاحية الحافظة للجسر", COLOR_BTN);
-        bridgeClipboardBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_CLIPBOARD, "الحافظة"));
-        container.addView(bridgeClipboardBtn);
-
-        bridgeNotifyBtn = makeFullWidthButton("صلاحية الإشعارات المحلية للجسر", COLOR_BTN);
-        bridgeNotifyBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_NOTIFY, "الإشعارات المحلية"));
-        container.addView(bridgeNotifyBtn);
-
-        bridgeIntentsBtn = makeFullWidthButton("صلاحية فتح الروابط والملفات (Intents)", COLOR_BTN);
-        bridgeIntentsBtn.setOnClickListener(v -> toggleBridgeCap(AndroidBridgeServer.PREF_INTENTS, "فتح الروابط والملفات"));
-        container.addView(bridgeIntentsBtn);
-
-        Button testBridgeBtn = makeFullWidthButton("اختبار جسر أندرويد (بطارية + شبكة + إشعار تجريبي)", COLOR_SUCCESS);
-        testBridgeBtn.setOnClickListener(v -> testAndroidBridge());
-        container.addView(testBridgeBtn);
-
-        // Section 4: Remote Readiness (Remote MCP & SSH / VPS)
-        container.addView(makeSectionHeading("4. الربط السحابي (Remote MCP و SSH / VPS)"));
-
-        Button addRemoteMcpBtn = makeFullWidthButton("إضافة سيرفر Remote MCP (HTTP)", COLOR_PRIMARY);
-        addRemoteMcpBtn.setOnClickListener(v -> showAddRemoteMcpDialog());
-        container.addView(addRemoteMcpBtn);
-
-        Button listMcpBtn = makeFullWidthButton("عرض وحذف سيرفرات MCP المسجلة", COLOR_BTN);
-        listMcpBtn.setOnClickListener(v -> showManageMcpDialog());
-        container.addView(listMcpBtn);
-
-        Button copySshKeyBtn = makeFullWidthButton("نسخ مفتاح SSH العام (ed25519) للـ VPS و GitHub", COLOR_SUCCESS);
-        copySshKeyBtn.setOnClickListener(v -> copyOrGenerateSshKey());
-        container.addView(copySshKeyBtn);
-
-        Button addVpsBtn = makeFullWidthButton("إضافة اختصار سيرفر VPS إلى ~/.ssh/config", COLOR_BTN);
-        addVpsBtn.setOnClickListener(v -> showAddVpsDialog());
-        container.addView(addVpsBtn);
-
-        Button viewVpsBtn = makeFullWidthButton("عرض اختصارات VPS المحفوظة", COLOR_BTN);
-        viewVpsBtn.setOnClickListener(v -> {
-            String cfg = LinuxEnv.readSshConfig(this);
-            logViewerText.setText(cfg);
-            setEnvLiveStatus("تم عرض إعدادات SSH/VPS في العارض بالأسفل.");
-        });
-        container.addView(viewVpsBtn);
-
-        // Section 5: Android Permissions & Server Logs
-        container.addView(makeSectionHeading("5. صلاحيات أندرويد والتحكم في الخادم"));
+        col.addView(batteryPermBtn);
 
         micPermBtn = makeFullWidthButton("صلاحية الميكروفون (للمحادثة المباشرة)", COLOR_BTN);
         micPermBtn.setOnClickListener(v -> requestMicrophonePermission());
-        container.addView(micPermBtn);
+        col.addView(micPermBtn);
 
-        storagePermBtn = makeFullWidthButton("صلاحية الوصول لملفات الموبايل (/sdcard)", COLOR_BTN);
+        locPermBtn = makeFullWidthButton("صلاحية الموقع الجغرافي (GPS)", COLOR_BTN);
+        locPermBtn.setOnClickListener(v -> requestLocationPermission());
+        col.addView(locPermBtn);
+
+        storagePermBtn = makeFullWidthButton("صلاحية الوصول لملفات الموبايل وكارت الميموري", COLOR_BTN);
         storagePermBtn.setOnClickListener(v -> requestAllFilesPermission());
-        container.addView(storagePermBtn);
+        col.addView(storagePermBtn);
 
-        Button testSdBtn = makeFullWidthButton("اختبار قراءة ملفات /sdcard داخل لينكس", COLOR_BTN);
+        Button testSdBtn = makeFullWidthButton("اختبار القراءة والكتابة على /sdcard و /ext_sd", COLOR_SUCCESS);
         testSdBtn.setOnClickListener(v -> {
-            setEnvLiveStatus("جاري اختبار قراءة /sdcard...");
+            setEnvLiveStatus("جاري اختبار القراءة والكتابة على الذاكرة وكارت الميموري...");
             new Thread(() -> {
                 String result = LinuxEnv.testSdcardAccess(this);
-                setEnvLiveStatus(result);
-                runOnUiThread(() -> logViewerText.setText(result));
+                setEnvLiveStatus("اكتمل اختبار التخزين.");
+                runOnUiThread(() -> permsOutputText.setText(result));
             }, "agy-test-sd").start();
         });
-        container.addView(testSdBtn);
+        col.addView(testSdBtn);
 
         Button notifPermBtn = makeFullWidthButton("إعدادات إشعارات التطبيق", COLOR_BTN);
         notifPermBtn.setOnClickListener(v -> openAppNotificationSettings());
-        container.addView(notifPermBtn);
+        col.addView(notifPermBtn);
+
+        permsOutputText = makeOutputBox("نتيجة اختبار التخزين والصلاحيات ستظهر هنا.");
+        col.addView(permsOutputText);
+
+        scroll.addView(col);
+        return scroll;
+    }
+
+    private View buildSettingsServerScreen() {
+        ScrollView scroll = makeSubScroll();
+        LinearLayout col = makeSubColumn();
+        col.addView(makeSubScreenHeader("التحكم في الخادم والسجلات"));
 
         Button restartHubBtn = makeFullWidthButton("إعادة تشغيل خادم أنتي جرافيتي", COLOR_PRIMARY);
         restartHubBtn.setOnClickListener(v -> {
@@ -789,11 +909,11 @@ public class MainActivity extends Activity {
             setEnvLiveStatus("تم طلب إعادة تشغيل الخادم.");
             selectTab(0);
         });
-        container.addView(restartHubBtn);
+        col.addView(restartHubBtn);
 
         Button relaunchAppBtn = makeFullWidthButton("إعادة تشغيل التطبيق بالكامل (لتحديث الصلاحيات)", COLOR_BTN);
         relaunchAppBtn.setOnClickListener(v -> relaunchAppCleanly());
-        container.addView(relaunchAppBtn);
+        col.addView(relaunchAppBtn);
 
         Button stopHubBtn = makeFullWidthButton("إيقاف الخادم وإغلاق التطبيق بالكامل", COLOR_DANGER);
         stopHubBtn.setOnClickListener(v -> {
@@ -801,34 +921,85 @@ public class MainActivity extends Activity {
             stopService(new Intent(this, HubService.class));
             finish();
         });
-        container.addView(stopHubBtn);
+        col.addView(stopHubBtn);
 
-        Button showLogBtn = makeFullWidthButton("تحديث ونسخ سجل الخادم (hub.log)", COLOR_BTN);
+        Button showLogBtn = makeFullWidthButton("تحديث ونسخ سجل الخادم (hub.log)", COLOR_SUCCESS);
         showLogBtn.setOnClickListener(v -> {
             String logText = readHubLogTail(50);
-            logViewerText.setText(logText);
+            serverLogText.setText(logText);
             copyToClipboard("سجل خادم أنتي جرافيتي", logText);
+            setEnvLiveStatus("تم تحديث ونسخ سجل الخادم.");
         });
-        container.addView(showLogBtn);
+        col.addView(showLogBtn);
 
-        logViewerText = new TextView(this);
-        logViewerText.setBackgroundColor(Color.parseColor("#020617"));
-        logViewerText.setTextColor(Color.parseColor("#CBD5E1"));
-        logViewerText.setTypeface(Typeface.MONOSPACE);
-        logViewerText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        logViewerText.setPadding(dp(10), dp(10), dp(10), dp(10));
-        logViewerText.setTextIsSelectable(true);
-        logViewerText.setText("منطقة عرض نتائج الفحص، مفاتيح SSH، وسجل الخادم.");
-        LinearLayout.LayoutParams logLp = new LinearLayout.LayoutParams(
+        serverLogText = makeOutputBox("اضغط تحديث السجل لعرض آخر مخرجات الخادم.");
+        col.addView(serverLogText);
+
+        scroll.addView(col);
+        return scroll;
+    }
+
+    private void showSettingsScreen(int screenIndex) {
+        currentSettingsScreen = screenIndex;
+        for (int i = 0; i < settingsScreens.length; i++) {
+            if (settingsScreens[i] != null) {
+                settingsScreens[i].setVisibility(i == screenIndex ? View.VISIBLE : View.GONE);
+            }
+        }
+        refreshSettingsState();
+    }
+
+    private View makeSubScreenHeader(String title) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+
+        Button backBtn = makeFullWidthButton("رجوع إلى قائمة الإعدادات", COLOR_SURFACE);
+        backBtn.setOnClickListener(v -> showSettingsScreen(SETTINGS_MENU));
+        header.addView(backBtn);
+
+        header.addView(makeSectionHeading(title));
+        return header;
+    }
+
+    private ScrollView makeSubScroll() {
+        ScrollView sv = new ScrollView(this);
+        sv.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+        return sv;
+    }
+
+    private LinearLayout makeSubColumn() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(12), dp(8), dp(12), dp(24));
+        return col;
+    }
+
+    private Button makeMenuCategoryButton(String label) {
+        Button btn = makeFullWidthButton(label, COLOR_SURFACE);
+        btn.setMinHeight(dp(58));
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        return btn;
+    }
+
+    private TextView makeOutputBox(String initial) {
+        TextView tv = new TextView(this);
+        tv.setBackgroundColor(Color.parseColor("#020617"));
+        tv.setTextColor(Color.parseColor("#CBD5E1"));
+        tv.setTypeface(Typeface.MONOSPACE);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setPadding(dp(10), dp(10), dp(10), dp(10));
+        tv.setTextIsSelectable(true);
+        tv.setText(initial);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        logLp.topMargin = dp(8);
-        logViewerText.setLayoutParams(logLp);
-        container.addView(logViewerText);
-
-        scroll.addView(container);
-        return scroll;
+        lp.topMargin = dp(10);
+        tv.setLayoutParams(lp);
+        return tv;
     }
 
     private void toggleBridgeCap(String prefKey, String arabicLabel) {
@@ -839,7 +1010,7 @@ public class MainActivity extends Activity {
     }
 
     private void testAndroidBridge() {
-        setEnvLiveStatus("جاري اختبار جسر أندرويد...");
+        setEnvLiveStatus("جاري اختبار جسر أندرويد (بطارية + شبكة + صوت + اهتزاز + Toast)...");
         new Thread(() -> {
             AndroidBridgeServer b = HubService.activeBridge;
             if (b == null || b.getPort() <= 0) {
@@ -849,15 +1020,18 @@ public class MainActivity extends Activity {
             try {
                 JSONObject bat = b.invokeTool("android_battery_status", new JSONObject());
                 JSONObject net = b.invokeTool("android_network_status", new JSONObject());
-                JSONObject ntf = b.invokeTool("android_notify",
-                        new JSONObject().put("title", "اختبار جسر أندرويد")
-                                .put("message", "جسر أندرويد MCP يعمل بنجاح على المنفذ " + b.getPort()));
+                JSONObject vol = b.invokeTool("android_volume", new JSONObject().put("stream", "media"));
+                JSONObject vib = b.invokeTool("android_vibrate", new JSONObject().put("duration_ms", 120));
+                JSONObject tst = b.invokeTool("android_toast",
+                        new JSONObject().put("message", "اختبار جسر أندرويد v0.4.0 نجح!"));
                 String report = "منفذ MCP: " + b.getMcpUrl()
                         + "\nالبطارية: " + bat.toString()
                         + "\nالشبكة: " + net.toString()
-                        + "\nالإشعار: " + ntf.toString();
+                        + "\nصوت الوسائط: " + vol.toString()
+                        + "\nالاهتزاز: " + vib.toString()
+                        + "\nToast: " + tst.toString();
                 setEnvLiveStatus("نجح اختبار جسر أندرويد على المنفذ " + b.getPort());
-                runOnUiThread(() -> logViewerText.setText(report));
+                runOnUiThread(() -> bridgeOutputText.setText(report));
             } catch (Exception e) {
                 setEnvLiveStatus("خطأ في اختبار الجسر: " + e.getMessage());
             }
@@ -924,7 +1098,7 @@ public class MainActivity extends Activity {
                 .setItems(labels, (d, which) -> {
                     McpConfigManager.McpEntry chosen = entries.get(which);
                     if (McpConfigManager.BRIDGE_SERVER_NAME.equals(chosen.name)) {
-                        setEnvLiveStatus("سيرفر android-bridge أساسي؛ يمكنك التحكم بصلاحياته من الأزرار بالأعلى.");
+                        setEnvLiveStatus("سيرفر android-bridge أساسي؛ يمكنك التحكم بصلاحياته من قسم جسر أندرويد.");
                         return;
                     }
                     McpConfigManager.removeServer(this, chosen.name);
@@ -938,7 +1112,7 @@ public class MainActivity extends Activity {
         String pub = LinuxEnv.readPublicSshKey(this);
         if (pub != null && !pub.isEmpty()) {
             copyToClipboard("مفتاح SSH العام", pub);
-            logViewerText.setText("المفتاح العام (id_ed25519.pub):\n" + pub);
+            remoteOutputText.setText("المفتاح العام (id_ed25519.pub):\n" + pub);
             setEnvLiveStatus("تم نسخ مفتاح SSH العام إلى الحافظة.");
             return;
         }
@@ -949,10 +1123,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (generated != null && !generated.isEmpty()) {
                     copyToClipboard("مفتاح SSH العام", generated);
-                    logViewerText.setText("المفتاح العام (id_ed25519.pub):\n" + generated);
+                    remoteOutputText.setText("المفتاح العام (id_ed25519.pub):\n" + generated);
                     setEnvLiveStatus("تم توليد ونسخ مفتاح SSH العام إلى الحافظة.");
                 } else {
-                    logViewerText.setText(msg);
+                    remoteOutputText.setText(msg);
                     setEnvLiveStatus(msg);
                 }
             });
@@ -1006,7 +1180,7 @@ public class MainActivity extends Activity {
                     try {
                         LinuxEnv.addVpsHostConfig(this, alias, host, user, port);
                         setEnvLiveStatus("تم حفظ اختصار VPS باسم " + alias + ". للاتصال من التيرمينال اكتب: ssh " + alias);
-                        logViewerText.setText(LinuxEnv.readSshConfig(this));
+                        remoteOutputText.setText(LinuxEnv.readSshConfig(this));
                     } catch (IOException e) {
                         setEnvLiveStatus("فشل حفظ الإعداد: " + e.getMessage());
                     }
@@ -1039,49 +1213,52 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> {
             boolean debianReady = LinuxEnv.isInstalled(this);
             String serverMode = HubService.isRunning()
-                    ? (HubService.runningInDebian ? "يعمل داخل Debian لينكس" : "يعمل بالوضع الأساسي")
-                    : "قيد التشغيل أو متوقف";
+                    ? (HubService.runningInDebian ? "Debian لينكس" : "الوضع الأساسي")
+                    : "قيد التشغيل";
             String bridgeInfo = (HubService.activeBridge != null && HubService.activeBridge.getPort() > 0)
-                    ? "شغال (منفذ " + HubService.activeBridge.getPort() + ")" : "غير متصل";
+                    ? "شغال (13 أداة MCP، منفذ " + HubService.activeBridge.getPort() + ")" : "غير متصل";
 
             if (debianReady) {
-                envSummaryText.setText("حالة Debian: مثبتة وجاهزة.\nحالة الخادم: " + serverMode
-                        + "\nجسر أندرويد MCP: " + bridgeInfo
-                        + "\nمساحة العمل الداخلية: /root/workspace");
+                envSummaryText.setText("البيئة: " + serverMode + " | الجسر: " + bridgeInfo);
                 new Thread(() -> {
                     long mb = LinuxEnv.getDiskUsageMb(LinuxEnv.getRootfsDir(this));
                     runOnUiThread(() -> envSummaryText.setText(
-                            "حالة Debian: مثبتة وجاهزة (" + mb + " ميجابايت).\n"
-                                    + "حالة الخادم: " + serverMode + "\n"
-                                    + "جسر أندرويد MCP: " + bridgeInfo + "\n"
-                                    + "مساحة العمل الداخلية: /root/workspace"
+                            "البيئة: " + serverMode + " (" + mb + " ميجا) | الجسر: " + bridgeInfo
                     ));
                 }).start();
             } else {
-                envSummaryText.setText("حالة Debian: غير مثبتة بعد.\nحالة الخادم: " + serverMode);
+                envSummaryText.setText("البيئة: Debian غير مثبتة | الخادم: " + serverMode);
             }
 
             boolean wlOn = HubService.isWakeLockPreferred(this);
             wakeLockBtn.setText("WakeLock (تشغيل 24/7 في الخلفية): "
                     + (wlOn ? "مفعّل (اضغط للإيقاف المؤقت)" : "متوقف (اضغط للتشغيل)"));
 
-            bridgeBatteryBtn.setText("جسر أندرويد - البطارية: "
+            bridgeBatteryBtn.setText("البطارية: "
                     + (AndroidBridgeServer.isCapabilityEnabled(this, AndroidBridgeServer.PREF_BATTERY) ? "مفعّل" : "معطّل"));
-            bridgeNetworkBtn.setText("جسر أندرويد - الشبكة: "
+            bridgeNetworkBtn.setText("الشبكة: "
                     + (AndroidBridgeServer.isCapabilityEnabled(this, AndroidBridgeServer.PREF_NETWORK) ? "مفعّل" : "معطّل"));
-            bridgeClipboardBtn.setText("جسر أندرويد - الحافظة: "
+            bridgeClipboardBtn.setText("الحافظة: "
                     + (AndroidBridgeServer.isCapabilityEnabled(this, AndroidBridgeServer.PREF_CLIPBOARD) ? "مفعّل" : "معطّل"));
-            bridgeNotifyBtn.setText("جسر أندرويد - الإشعارات المحلية: "
+            bridgeNotifyBtn.setText("الإشعارات المحلية: "
                     + (AndroidBridgeServer.isCapabilityEnabled(this, AndroidBridgeServer.PREF_NOTIFY) ? "مفعّل" : "معطّل"));
-            bridgeIntentsBtn.setText("جسر أندرويد - فتح الروابط والملفات: "
+            bridgeIntentsBtn.setText("فتح الروابط والملفات: "
                     + (AndroidBridgeServer.isCapabilityEnabled(this, AndroidBridgeServer.PREF_INTENTS) ? "مفعّل" : "معطّل"));
+            bridgeHardwareBtn.setText("الهاردوير والصوت والموقع (فلاش، اهتزاز، GPS، TTS، صوت): "
+                    + (AndroidBridgeServer.isCapabilityEnabled(this, AndroidBridgeServer.PREF_HARDWARE) ? "مفعّل" : "معطّل"));
 
             boolean micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     == PackageManager.PERMISSION_GRANTED;
             micPermBtn.setText("صلاحية الميكروفون: " + (micOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
 
+            boolean locOk = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+            locPermBtn.setText("صلاحية الموقع الجغرافي (GPS): " + (locOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
+
             boolean storageOk = hasAllFilesPermission();
-            storagePermBtn.setText("صلاحية ملفات الموبايل (/sdcard): "
+            storagePermBtn.setText("صلاحية الملفات (/sdcard و /ext_sd): "
                     + (storageOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
 
             boolean batteryOk = isBatteryOptimizationIgnored();
@@ -1096,7 +1273,7 @@ public class MainActivity extends Activity {
             return;
         }
         envTaskBusy = true;
-        setEnvLiveStatus("بدأ تثبيت بيئة Debian والـ 13 أداة، يرجى إبقاء التطبيق مفتوحاً...");
+        setEnvLiveStatus("بدأ إعادة تثبيت بيئة Debian والـ 13 أداة...");
 
         new Thread(() -> {
             try {
@@ -1143,13 +1320,13 @@ public class MainActivity extends Activity {
         }, "agy-debian-delete").start();
     }
 
-    private void runQuickLinuxTool(String label, String bashCmd) {
+    private void runQuickLinuxTool(String label, String bashCmd, TextView targetBox) {
         if (!LinuxEnv.isInstalled(this)) {
-            setEnvLiveStatus("بيئة Debian غير مثبتة بعد. اضغط إعادة تثبيت بيئة Debian أولاً.");
+            setEnvLiveStatus("بيئة Debian غير مثبتة بعد.");
             return;
         }
         if (envTaskBusy) {
-            setEnvLiveStatus("هناك عملية تثبيت أخرى قيد التنفيذ، انتظر حتى تنتهي.");
+            setEnvLiveStatus("هناك عملية أخرى قيد التنفيذ، انتظر حتى تنتهي.");
             return;
         }
         envTaskBusy = true;
@@ -1157,8 +1334,18 @@ public class MainActivity extends Activity {
         appendTerminalLine("$ " + bashCmd);
 
         new Thread(() -> {
+            StringBuilder outBuf = new StringBuilder();
             try {
-                int code = LinuxEnv.runCommandBlocking(this, bashCmd, this::appendTerminalLine);
+                int code = LinuxEnv.runCommandBlocking(this, bashCmd, line -> {
+                    appendTerminalLine(line);
+                    if (outBuf.length() < 8000) outBuf.append(line).append('\n');
+                });
+                final String finalOut = outBuf.toString().trim();
+                runOnUiThread(() -> {
+                    if (targetBox != null && !finalOut.isEmpty()) {
+                        targetBox.setText(finalOut);
+                    }
+                });
                 if (code == 0) {
                     setEnvLiveStatus("تمت العملية بنجاح: " + label);
                 } else {
@@ -1184,7 +1371,7 @@ public class MainActivity extends Activity {
             String tmuxCmd = "if tmux has-session -t agy-bg 2>/dev/null; then "
                     + "tmux send-keys -t agy-bg '" + escaped + "' Enter; "
                     + "else tmux new-session -d -s agy-bg -c /root/workspace \"bash -lc '" + escaped + "; exec bash'\"; fi "
-                    + "&& echo 'تم إرسال الأمر إلى جلسة tmux الخلفية (agy-bg). استخدم زر قراءة tmux لمتابعة المخرجات.'";
+                    + "&& echo 'تم إرسال الأمر إلى جلسة tmux الخلفية (agy-bg).'";
             executeDirectTerminalCommand(tmuxCmd);
         } else {
             executeDirectTerminalCommand(cmd);
@@ -1312,6 +1499,21 @@ public class MainActivity extends Activity {
             return;
         }
         requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_STARTUP_PERMS);
+    }
+
+    private void requestLocationPermission() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED) {
+            setEnvLiveStatus("صلاحية الموقع الجغرافي (GPS) ممنوحة بالفعل.");
+            return;
+        }
+        requestPermissions(
+                new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                },
+                REQ_LOCATION_PERM
+        );
     }
 
     private boolean hasAllFilesPermission() {
@@ -1575,7 +1777,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        lp.topMargin = dp(16);
+        lp.topMargin = dp(12);
         lp.bottomMargin = dp(4);
         tv.setLayoutParams(lp);
         return tv;
@@ -1732,6 +1934,8 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (setupPane.getVisibility() == View.VISIBLE) {
             moveTaskToBack(true);
+        } else if (settingsPane.getVisibility() == View.VISIBLE && currentSettingsScreen != SETTINGS_MENU) {
+            showSettingsScreen(SETTINGS_MENU);
         } else if (hubPane.getVisibility() == View.VISIBLE && webView != null && webView.canGoBack()) {
             webView.goBack();
         } else if (hubPane.getVisibility() != View.VISIBLE) {

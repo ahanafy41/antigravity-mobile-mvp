@@ -530,7 +530,14 @@ public final class LinuxEnv {
             fw.write("  clip-set) shift; TXT=\"$*\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"text\": sys.argv[1]}))' \"$TXT\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/clipboard\"; echo ;;\n");
             fw.write("  notify) TITLE=\"${2:-Antigravity}\"; MSG=\"${3:-Done}\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"title\": sys.argv[1], \"message\": sys.argv[2]}))' \"$TITLE\" \"$MSG\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/notify\"; echo ;;\n");
             fw.write("  open) TARGET=\"${2:-}\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"target\": sys.argv[1]}))' \"$TARGET\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/open\"; echo ;;\n");
-            fw.write("  *) echo 'Usage: agy-android {battery|network|clip-get|clip-set <text>|notify <title> <msg>|open <url|/sdcard/path>}' ;;\n");
+            fw.write("  torch) VAL=\"${2:-on}\"; [ \"$VAL\" = \"off\" ] || [ \"$VAL\" = \"false\" ] && B=false || B=true; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"{\\\"enabled\\\":$B}\" \"$BASE/api/torch\"; echo ;;\n");
+            fw.write("  vibrate) DUR=\"${2:-300}\"; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"{\\\"duration_ms\\\":$DUR}\" \"$BASE/api/vibrate\"; echo ;;\n");
+            fw.write("  location) curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d '{}' \"$BASE/api/location\"; echo ;;\n");
+            fw.write("  volume) S=\"${2:-all}\"; P=\"${3:-}\"; if [ -n \"$P\" ]; then D=\"{\\\"stream\\\":\\\"$S\\\",\\\"percent\\\":$P}\"; else D=\"{\\\"stream\\\":\\\"$S\\\"}\"; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/volume\"; echo ;;\n");
+            fw.write("  tts) shift; TXT=\"$*\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"text\": sys.argv[1]}))' \"$TXT\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/tts\"; echo ;;\n");
+            fw.write("  wakelock) VAL=\"${2:-}\"; if [ -z \"$VAL\" ]; then D='{}'; elif [ \"$VAL\" = \"off\" ] || [ \"$VAL\" = \"false\" ]; then D='{\"enabled\":false}'; else D='{\"enabled\":true}'; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/wakelock\"; echo ;;\n");
+            fw.write("  toast) shift; TXT=\"$*\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"message\": sys.argv[1]}))' \"$TXT\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/toast\"; echo ;;\n");
+            fw.write("  *) echo 'Usage: agy-android {battery|network|clip-get|clip-set|notify|open|torch|vibrate|location|volume|tts|wakelock|toast}' ;;\n");
             fw.write("esac\n");
         }
         try {

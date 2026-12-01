@@ -112,11 +112,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.3.1.apk
-          if gh release view v0.3.1 >/dev/null 2>&1; then
-            gh release upload v0.3.1 dist/Antigravity-MVP.apk dist/Antigravity-v0.3.1.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.4.0.apk
+          if gh release view v0.4.0 >/dev/null 2>&1; then
+            gh release upload v0.4.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.4.0.apk --clobber
           else
-            gh release create v0.3.1 dist/Antigravity-MVP.apk dist/Antigravity-v0.3.1.apk \
-              --title "Antigravity Mobile v0.3.1" \
-              --notes "Auto-detect & bind removable external microSD cards (/ext_sd and /storage/<UUID>) with full RW access + --add-dir + RW self-test"
+            gh release create v0.4.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.4.0.apk \
+              --title "Antigravity Mobile v0.4.0" \
+              --notes "Android Bridge Phase 1 (torch, vibrate, location, volume, TTS, wakelock, toast) + unified JSON + organized multi-screen Settings UI"
           fi

@@ -57,6 +57,7 @@ public final class AndroidBridgeServer {
     public static final String PREF_CLIPBOARD = "allow_clipboard";
     public static final String PREF_NOTIFY = "allow_notify";
     public static final String PREF_INTENTS = "allow_intents";
+    public static final String PREF_HARDWARE = "allow_hardware";
 
     private static final String ALERT_CHANNEL_ID = "agy_agent_alerts";
     private static final int PORT_START = 4435;
@@ -64,6 +65,7 @@ public final class AndroidBridgeServer {
 
     private final Context ctx;
     private final String authToken;
+    private final AndroidHardwareTools hardwareTools;
     private final AtomicInteger notifSeq = new AtomicInteger(5000);
     private volatile boolean running = false;
     private volatile int port = -1;
@@ -73,6 +75,7 @@ public final class AndroidBridgeServer {
     public AndroidBridgeServer(Context ctx) {
         this.ctx = ctx.getApplicationContext();
         this.authToken = generateToken();
+        this.hardwareTools = new AndroidHardwareTools(this.ctx);
         ensureAlertChannel();
     }
 
@@ -136,6 +139,7 @@ public final class AndroidBridgeServer {
 
     public void stop() {
         running = false;
+        hardwareTools.shutdown();
         if (serverSocket != null) {
             try {
                 serverSocket.close();
@@ -152,7 +156,7 @@ public final class AndroidBridgeServer {
 
     private void handleClient(Socket sock) {
         try (Socket s = sock) {
-            s.setSoTimeout(10000);
+            s.setSoTimeout(35000);
             BufferedInputStream in = new BufferedInputStream(s.getInputStream(), 16384);
             OutputStream out = s.getOutputStream();
 
@@ -160,7 +164,7 @@ public final class AndroidBridgeServer {
             if (requestLine == null || requestLine.isEmpty()) return;
             String[] parts = requestLine.split(" ");
             if (parts.length < 2) {
-                sendJson(out, 400, "{\"error\":\"bad request\"}");
+                sendJson(out, 400, "{\"ok\":false,\"error\":\"bad request\"}");
                 return;
             }
             String method = parts[0].toUpperCase(Locale.US);
@@ -195,20 +199,20 @@ public final class AndroidBridgeServer {
             String bodyStr = new String(bodyBytes, StandardCharsets.UTF_8);
 
             if ("GET".equals(method) && "/health".equals(path)) {
-                sendJson(out, 200, "{\"status\":\"ok\",\"port\":" + port + "}");
+                sendJson(out, 200, "{\"ok\":true,\"status\":\"ok\",\"port\":" + port + "}");
                 return;
             }
 
             String authHeader = headers.get("authorization");
             String expected = "Bearer " + authToken;
             if (!constantTimeEquals(authHeader, expected)) {
-                sendJson(out, 401, "{\"error\":\"unauthorized\"}");
+                sendJson(out, 401, "{\"ok\":false,\"error\":\"unauthorized\"}");
                 return;
             }
 
             if ("/mcp".equals(path)) {
                 if ("GET".equals(method)) {
-                    sendJson(out, 405, "{\"error\":\"use POST for JSON-RPC\"}");
+                    sendJson(out, 405, "{\"ok\":false,\"error\":\"use POST for JSON-RPC\"}");
                     return;
                 }
                 handleMcpRpc(out, bodyStr);
@@ -220,7 +224,7 @@ public final class AndroidBridgeServer {
                 return;
             }
 
-            sendJson(out, 404, "{\"error\":\"not found\"}");
+            sendJson(out, 404, "{\"ok\":false,\"error\":\"not found\"}");
         } catch (Exception ignored) {
         }
     }
@@ -250,7 +254,7 @@ public final class AndroidBridgeServer {
                 result.put("capabilities", caps);
                 JSONObject info = new JSONObject();
                 info.put("name", "android-bridge");
-                info.put("version", "0.3.0");
+                info.put("version", "0.4.0");
                 result.put("serverInfo", info);
                 resp.put("result", result);
                 sendJson(out, 200, resp.toString());
@@ -326,8 +330,29 @@ public final class AndroidBridgeServer {
                 case "/api/open":
                     toolName = "android_open_intent";
                     break;
+                case "/api/torch":
+                    toolName = "android_torch";
+                    break;
+                case "/api/vibrate":
+                    toolName = "android_vibrate";
+                    break;
+                case "/api/location":
+                    toolName = "android_location";
+                    break;
+                case "/api/volume":
+                    toolName = "android_volume";
+                    break;
+                case "/api/tts":
+                    toolName = "android_tts_speak";
+                    break;
+                case "/api/wakelock":
+                    toolName = "android_wakelock";
+                    break;
+                case "/api/toast":
+                    toolName = "android_toast";
+                    break;
                 default:
-                    sendJson(out, 404, "{\"error\":\"unknown api endpoint\"}");
+                    sendJson(out, 404, "{\"ok\":false,\"error\":\"unknown api endpoint\"}");
                     return;
             }
             JSONObject res = invokeTool(toolName, args);
@@ -335,7 +360,7 @@ public final class AndroidBridgeServer {
             res.remove("_isError");
             sendJson(out, isErr ? 403 : 200, res.toString());
         } catch (JSONException e) {
-            sendJson(out, 400, "{\"error\":\"invalid json body\"}");
+            sendJson(out, 400, "{\"ok\":false,\"error\":\"invalid json body\"}");
         }
     }
 
@@ -356,6 +381,20 @@ public final class AndroidBridgeServer {
                 );
             case "android_open_intent":
                 return openSafeIntent(args.optString("target", ""));
+            case "android_torch":
+                return hardwareTools.setTorch(args);
+            case "android_vibrate":
+                return hardwareTools.vibrate(args);
+            case "android_location":
+                return hardwareTools.getLocation(args);
+            case "android_volume":
+                return hardwareTools.handleVolume(args);
+            case "android_tts_speak":
+                return hardwareTools.speakTts(args);
+            case "android_wakelock":
+                return hardwareTools.handleWakeLock(args);
+            case "android_toast":
+                return hardwareTools.showToast(args);
             default:
                 return errorJson("Unknown tool: " + name);
         }
@@ -366,7 +405,7 @@ public final class AndroidBridgeServer {
             return errorJson("قراءة حالة البطارية معطّلة من إعدادات جسر أندرويد.");
         }
         Intent battery = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        JSONObject out = new JSONObject();
+        JSONObject out = new JSONObject().put("ok", true);
         if (battery != null) {
             int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
@@ -399,7 +438,7 @@ public final class AndroidBridgeServer {
         if (!isCapabilityEnabled(ctx, PREF_NETWORK)) {
             return errorJson("قراءة حالة الشبكة معطّلة من إعدادات جسر أندرويد.");
         }
-        JSONObject out = new JSONObject();
+        JSONObject out = new JSONObject().put("ok", true);
         ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) {
             return errorJson("ConnectivityManager unavailable");
@@ -459,7 +498,7 @@ public final class AndroidBridgeServer {
         if (errRef.get() != null) {
             return errorJson("تعذر قراءة الحافظة: " + errRef.get());
         }
-        JSONObject out = new JSONObject();
+        JSONObject out = new JSONObject().put("ok", true);
         if (clipText.get() == null) {
             out.put("text", "");
             out.put("note", "الحافظة فارغة أو محجوبة لأن التطبيق في الخلفية (قيد أندرويد 10+). افتح التطبيق في الواجهة لقراءتها.");
@@ -498,10 +537,7 @@ public final class AndroidBridgeServer {
         if (errRef.get() != null) {
             return errorJson("تعذر الكتابة في الحافظة: " + errRef.get());
         }
-        JSONObject out = new JSONObject();
-        out.put("ok", true);
-        out.put("length", text.length());
-        return out;
+        return new JSONObject().put("ok", true).put("length", text.length());
     }
 
     private JSONObject sendLocalNotification(String title, String message) throws JSONException {
@@ -537,10 +573,7 @@ public final class AndroidBridgeServer {
         if (nm != null) {
             nm.notify(id, notif);
         }
-        JSONObject out = new JSONObject();
-        out.put("ok", true);
-        out.put("notification_id", id);
-        return out;
+        return new JSONObject().put("ok", true).put("notification_id", id);
     }
 
     private JSONObject openSafeIntent(String target) throws JSONException {
@@ -571,14 +604,13 @@ public final class AndroidBridgeServer {
         } catch (ActivityNotFoundException | SecurityException e) {
             return errorJson("تعذر فتح الرابط أو الملف: " + e.getMessage());
         }
-        JSONObject out = new JSONObject();
-        out.put("ok", true);
-        out.put("opened", t);
-        return out;
+        return new JSONObject().put("ok", true).put("opened", t);
     }
 
     private JSONArray buildToolSchemas() throws JSONException {
         JSONArray tools = new JSONArray();
+
+        // Core 6 tools
         tools.put(makeToolSchema(
                 "android_battery_status",
                 "Read Android device battery percentage, charging state, charger type, temperature, and WakeLock state.",
@@ -618,13 +650,90 @@ public final class AndroidBridgeServer {
         ));
 
         JSONObject openProps = new JSONObject();
-        openProps.put("target", new JSONObject().put("type", "string").put("description", "https:// URL or /sdcard/... file path"));
+        openProps.put("target", new JSONObject().put("type", "string").put("description", "https:// URL or /sdcard/... or /storage/... file path"));
         tools.put(makeToolSchema(
                 "android_open_intent",
-                "Open an http/https URL or /sdcard file using official Android ACTION_VIEW Intent.",
+                "Open an http/https URL or /sdcard or /storage file using official Android ACTION_VIEW Intent.",
                 openProps,
                 new JSONArray().put("target")
         ));
+
+        // Phase 1 expanded Termux:API-grade tools
+        JSONObject torchProps = new JSONObject();
+        torchProps.put("enabled", new JSONObject().put("type", "boolean").put("description", "true to turn flashlight ON, false to turn OFF"));
+        tools.put(makeToolSchema(
+                "android_torch",
+                "Turn the Android camera flashlight (torch) on or off.",
+                torchProps,
+                new JSONArray().put("enabled")
+        ));
+
+        JSONObject vibProps = new JSONObject();
+        vibProps.put("duration_ms", new JSONObject().put("type", "integer").put("description", "Vibration duration in milliseconds (10..10000, default 300)"));
+        vibProps.put("pattern", new JSONObject().put("type", "array")
+                .put("items", new JSONObject().put("type", "integer"))
+                .put("description", "Optional vibration timing pattern in ms, e.g. [0, 200, 100, 200]"));
+        tools.put(makeToolSchema(
+                "android_vibrate",
+                "Vibrate the Android device for a duration or custom timing pattern.",
+                vibProps,
+                new JSONArray()
+        ));
+
+        JSONObject locProps = new JSONObject();
+        locProps.put("provider", new JSONObject().put("type", "string").put("description", "Provider: auto (default), gps, or network"));
+        locProps.put("timeout_ms", new JSONObject().put("type", "integer").put("description", "Timeout in ms (2000..30000, default 10000)"));
+        locProps.put("allow_cached", new JSONObject().put("type", "boolean").put("description", "Fall back to last known location if fresh fix times out (default true)"));
+        tools.put(makeToolSchema(
+                "android_location",
+                "Get current GPS/network location (latitude, longitude, accuracy, altitude).",
+                locProps,
+                new JSONArray()
+        ));
+
+        JSONObject volProps = new JSONObject();
+        volProps.put("stream", new JSONObject().put("type", "string").put("description", "Stream: all (default for read), media, ring, alarm, or notification"));
+        volProps.put("level", new JSONObject().put("type", "integer").put("description", "Optional raw volume level (0..max) to set"));
+        volProps.put("percent", new JSONObject().put("type", "integer").put("description", "Optional volume percentage (0..100) to set"));
+        tools.put(makeToolSchema(
+                "android_volume",
+                "Read or set Android audio stream volume (media, ring, alarm, notification).",
+                volProps,
+                new JSONArray()
+        ));
+
+        JSONObject ttsProps = new JSONObject();
+        ttsProps.put("text", new JSONObject().put("type", "string").put("description", "Text to speak aloud via Android TextToSpeech"));
+        ttsProps.put("lang", new JSONObject().put("type", "string").put("description", "Language tag: auto (default), ar, en, ar-EG, en-US"));
+        ttsProps.put("rate", new JSONObject().put("type", "number").put("description", "Speech rate 0.5..2.0 (default 1.0)"));
+        ttsProps.put("pitch", new JSONObject().put("type", "number").put("description", "Speech pitch 0.5..2.0 (default 1.0)"));
+        ttsProps.put("queue", new JSONObject().put("type", "string").put("description", "Queue mode: flush (default) or add"));
+        tools.put(makeToolSchema(
+                "android_tts_speak",
+                "Speak Arabic or English text aloud using Android TextToSpeech.",
+                ttsProps,
+                new JSONArray().put("text")
+        ));
+
+        JSONObject wlProps = new JSONObject();
+        wlProps.put("enabled", new JSONObject().put("type", "boolean").put("description", "Optional boolean to enable (true) or disable (false) WakeLock; omit to read current state"));
+        tools.put(makeToolSchema(
+                "android_wakelock",
+                "Enable, disable, or inspect the Android PARTIAL_WAKE_LOCK state.",
+                wlProps,
+                new JSONArray()
+        ));
+
+        JSONObject toastProps = new JSONObject();
+        toastProps.put("message", new JSONObject().put("type", "string").put("description", "Short message to display as an Android Toast"));
+        toastProps.put("long_duration", new JSONObject().put("type", "boolean").put("description", "Use LENGTH_LONG instead of LENGTH_SHORT (default false)"));
+        tools.put(makeToolSchema(
+                "android_toast",
+                "Display a quick Android Toast popup message on screen.",
+                toastProps,
+                new JSONArray().put("message")
+        ));
+
         return tools;
     }
 
@@ -646,6 +755,7 @@ public final class AndroidBridgeServer {
     private static JSONObject errorJson(String msg) throws JSONException {
         JSONObject obj = new JSONObject();
         obj.put("_isError", true);
+        obj.put("ok", false);
         obj.put("error", msg);
         return obj;
     }
