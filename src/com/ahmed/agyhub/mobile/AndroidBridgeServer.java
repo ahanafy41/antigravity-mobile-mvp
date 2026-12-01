@@ -554,14 +554,14 @@ public final class AndroidBridgeServer {
         Uri uri;
         if (t.startsWith("http://") || t.startsWith("https://")) {
             uri = Uri.parse(t);
-        } else if (t.startsWith("/sdcard/") || t.startsWith("/storage/emulated/0/")) {
+        } else if (t.startsWith("/sdcard/") || t.startsWith("/storage/")) {
             File f = new File(t);
             if (!f.exists()) {
                 return errorJson("الملف غير موجود: " + t);
             }
             uri = Uri.fromFile(f);
         } else {
-            return errorJson("غير مسموح إلا بروابط http/https أو ملفات داخل /sdcard.");
+            return errorJson("غير مسموح إلا بروابط http/https أو ملفات داخل /sdcard أو /storage.");
         }
 
         Intent intent = new Intent(Intent.ACTION_VIEW, uri);

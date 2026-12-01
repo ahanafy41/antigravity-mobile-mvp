@@ -252,16 +252,26 @@ public class HubService extends Service {
                 ProcessBuilder pb;
                 if (useDebian) {
                     LinuxEnv.ensureRuntimeHelpers(this);
+                    java.util.List<String> hubArgs = new java.util.ArrayList<>();
+                    hubArgs.add(bin.getAbsolutePath());
+                    hubArgs.add("--hub");
+                    hubArgs.add("--hub-port=" + port);
+                    hubArgs.add("--add-dir");
+                    hubArgs.add("/root/workspace");
+                    hubArgs.add("--add-dir");
+                    hubArgs.add("/sdcard");
+                    java.util.List<File> remDirs = LinuxEnv.getRemovableStorageDirs(this);
+                    for (int i = 0; i < remDirs.size(); i++) {
+                        String shortMount = (i == 0) ? "/ext_sd" : ("/ext_sd" + (i + 1));
+                        hubArgs.add("--add-dir");
+                        hubArgs.add(shortMount);
+                        hubArgs.add("--add-dir");
+                        hubArgs.add(remDirs.get(i).getAbsolutePath());
+                    }
                     pb = LinuxEnv.buildProotProcess(
                             this,
                             "/root/workspace",
-                            bin.getAbsolutePath(),
-                            "--hub",
-                            "--hub-port=" + port,
-                            "--add-dir",
-                            "/root/workspace",
-                            "--add-dir",
-                            "/sdcard"
+                            hubArgs.toArray(new String[0])
                     );
                     Map<String, String> env = pb.environment();
                     env.put("AGY_ENABLE_HUB", "1");

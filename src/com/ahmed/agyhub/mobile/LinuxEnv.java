@@ -3,6 +3,8 @@ package com.ahmed.agyhub.mobile;
 import android.content.Context;
 import android.os.Build;
 import android.os.Environment;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
 import android.system.ErrnoException;
 import android.system.Os;
 
@@ -19,8 +21,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 
 public final class LinuxEnv {
@@ -112,6 +116,53 @@ public final class LinuxEnv {
         }
     }
 
+    public static List<File> getRemovableStorageDirs(Context ctx) {
+        Set<String> seen = new LinkedHashSet<>();
+        List<File> result = new ArrayList<>();
+        File primary = Environment.getExternalStorageDirectory();
+        String primaryPath = primary != null ? primary.getAbsolutePath() : "/storage/emulated/0";
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                StorageManager sm = (StorageManager) ctx.getSystemService(Context.STORAGE_SERVICE);
+                if (sm != null) {
+                    for (StorageVolume vol : sm.getStorageVolumes()) {
+                        if (vol == null || vol.isPrimary()) continue;
+                        File d = vol.getDirectory();
+                        if (d != null && d.exists() && !d.getAbsolutePath().equals(primaryPath)) {
+                            if (seen.add(d.getAbsolutePath())) {
+                                result.add(d);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        try {
+            File[] extAppDirs = ctx.getExternalFilesDirs(null);
+            if (extAppDirs != null) {
+                for (File f : extAppDirs) {
+                    if (f == null) continue;
+                    String p = f.getAbsolutePath();
+                    int idx = p.indexOf("/Android/data/");
+                    if (idx > 0) {
+                        String rootPath = p.substring(0, idx);
+                        if (!rootPath.equals(primaryPath)) {
+                            File d = new File(rootPath);
+                            if (d.exists() && seen.add(d.getAbsolutePath())) {
+                                result.add(d);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
     public static ProcessBuilder buildProotProcess(Context ctx, String cwdInLinux, String... command) {
         String libDir = ctx.getApplicationInfo().nativeLibraryDir;
         File prootBin = new File(libDir, "libproot.so");
@@ -181,6 +232,35 @@ public final class LinuxEnv {
                 try {
                     Os.symlink("/sdcard", wsSdLink.getAbsolutePath());
                 } catch (ErrnoException ignored) {
+                }
+            }
+        }
+
+        List<File> removableDirs = getRemovableStorageDirs(ctx);
+        for (int i = 0; i < removableDirs.size(); i++) {
+            File rem = removableDirs.get(i);
+            String remPath = rem.getAbsolutePath();
+            String relTarget = remPath.startsWith("/") ? remPath.substring(1) : remPath;
+            File mntExact = new File(rootfs, relTarget);
+            //noinspection ResultOfMethodCallIgnored
+            mntExact.mkdirs();
+            args.add("-b");
+            args.add(remPath + ":" + remPath);
+
+            String shortMount = (i == 0) ? "/ext_sd" : ("/ext_sd" + (i + 1));
+            File mntShort = new File(rootfs, shortMount.substring(1));
+            //noinspection ResultOfMethodCallIgnored
+            mntShort.mkdirs();
+            args.add("-b");
+            args.add(remPath + ":" + shortMount);
+
+            if (i == 0) {
+                File wsExtLink = new File(workspace, "ext_sd");
+                if (!wsExtLink.exists()) {
+                    try {
+                        Os.symlink("/ext_sd", wsExtLink.getAbsolutePath());
+                    } catch (ErrnoException ignored) {
+                    }
                 }
             }
         }
@@ -512,21 +592,37 @@ public final class LinuxEnv {
             sb.append("قراءة أندرويد لـ /sdcard: فشلت (أعد تشغيل التطبيق بعد تفعيل الإذن)\n");
         }
 
+        List<File> remDirs = getRemovableStorageDirs(ctx);
+        if (remDirs.isEmpty()) {
+            sb.append("كارت الميموري الخارجي: لم يتم اكتشاف كارت خارجي.\n");
+        } else {
+            for (File rem : remDirs) {
+                String[] rList = rem.list();
+                sb.append("كارت الميموري (").append(rem.getAbsolutePath()).append("): ")
+                        .append(rList != null ? ("مقروء (" + rList.length + " عنصر)") : "غير مقروء")
+                        .append('\n');
+            }
+        }
+
         if (isInstalled(ctx)) {
             final StringBuilder linuxOut = new StringBuilder();
             try {
                 int code = runCommandBlocking(ctx,
                         "cnt=$(ls -A /sdcard 2>&1 | wc -l); "
-                                + "sample=$(ls -A /sdcard 2>&1 | head -n 5 | tr '\\n' ', '); "
-                                + "echo \"COUNT=$cnt | SAMPLE=$sample\"",
+                                + "if touch /sdcard/.agy_rw_probe 2>/dev/null; then rm -f /sdcard/.agy_rw_probe; sdrw=RW; else sdrw=RO; fi; "
+                                + "echo \"SDCARD=$cnt($sdrw)\"; "
+                                + "if [ -d /ext_sd ]; then "
+                                + "ecnt=$(ls -A /ext_sd 2>&1 | wc -l); "
+                                + "if touch /ext_sd/.agy_rw_probe 2>/dev/null; then rm -f /ext_sd/.agy_rw_probe; erw=RW; else erw=RO; fi; "
+                                + "echo \"EXT_SD=$ecnt($erw)\"; fi",
                         line -> {
-                            if (linuxOut.length() > 0) linuxOut.append(' ');
+                            if (linuxOut.length() > 0) linuxOut.append(" | ");
                             linuxOut.append(line);
                         });
-                sb.append("قراءة Debian داخل proot: كود ").append(code)
+                sb.append("داخل Debian proot: كود ").append(code)
                         .append(" -> ").append(linuxOut.toString().trim());
             } catch (IOException e) {
-                sb.append("قراءة Debian داخل proot: خطأ ").append(e.getMessage());
+                sb.append("داخل Debian proot: خطأ ").append(e.getMessage());
             }
         } else {
             sb.append("بيئة Debian غير مثبتة بعد.");
