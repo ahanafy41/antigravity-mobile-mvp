@@ -112,11 +112,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.4.0.apk
+          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.4.0.apk
           if gh release view v0.4.0 >/dev/null 2>&1; then
-            gh release upload v0.4.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.4.0.apk --clobber
+            gh release upload v0.4.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.4.0.apk --clobber
           else
-            gh release create v0.4.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.4.0.apk \
-              --title "Antigravity Mobile v0.4.0" \
-              --notes "Android Bridge Phase 1 (torch, vibrate, location, volume, TTS, wakelock, toast) + unified JSON + organized multi-screen Settings UI"
+            gh release create v0.4.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.4.0.apk \
+              --title "Nexus Shell v0.4.0" \
+              --notes "Nexus Shell branding, First-run Welcome Dialog, Android Bridge Phase 1 (torch, vibrate, location, volume, TTS, wakelock, toast), organized 5-screen Settings UI"
           fi

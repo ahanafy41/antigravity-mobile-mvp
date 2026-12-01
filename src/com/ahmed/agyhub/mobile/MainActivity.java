@@ -236,7 +236,26 @@ public class MainActivity extends Activity {
         tabBar.setVisibility(View.GONE);
         mainContentFrame.setVisibility(View.GONE);
         setupRetryBtn.setVisibility(View.GONE);
-        startAutoFirstRunInstall();
+        setupStatusText.setText("في انتظار موافقتك لبدء التجهيز الأولي...");
+        showFirstRunWelcomeDialog();
+    }
+
+    private void showFirstRunWelcomeDialog() {
+        String details = "أهلاً بك في Nexus Shell — بيئة تطوير وذكاء اصطناعي متكاملة على أندرويد بدون روت ومتوافقة بالكامل مع قارئات الشاشة.\n\n"
+                + "ماذا سيحدث الآن في التشغيل الأول؟\n"
+                + "• تحميل بيئة Debian ARM64 الكاملة (~34 ميجابايت).\n"
+                + "• تثبيت حزمة المطورين (13 أداة): Node.js، npm، Python 3، pip، Git، tmux، OpenSSH، SQLite3، jq، unzip، FFmpeg، أدوات البناء GCC/Make، و yt-dlp.\n"
+                + "• توليد مفتاح SSH (ed25519) وتجهيز مساحة العمل الداخلية /root/workspace.\n"
+                + "• تفعيل جسر أندرويد الرسمي (MCP) للتحكم الآمن في البطارية والشبكة والفلاش والاهتزاز والصوت والموقع والنطق الصوتي والإشعارات.\n\n"
+                + "المساحة المطلوبة بعد الفك: حوالي 450 ميجابايت، ويستغرق التجهيز من 2 إلى 4 دقائق حسب سرعة الإنترنت.";
+
+        new AlertDialog.Builder(this)
+                .setTitle("مرحباً بك في Nexus Shell")
+                .setMessage(details)
+                .setCancelable(false)
+                .setPositiveButton("ابدأ التثبيت الآن", (d, w) -> startAutoFirstRunInstall())
+                .setNegativeButton("تخطي مؤقتاً (الوضع الأساسي)", (d, w) -> enterMainWorkspace(false))
+                .show();
     }
 
     private void startAutoFirstRunInstall() {
