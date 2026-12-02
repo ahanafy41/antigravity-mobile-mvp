@@ -120,11 +120,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.0.apk
-          if gh release view v0.6.0 >/dev/null 2>&1; then
-            gh release upload v0.6.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.0.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.1.apk
+          if gh release view v0.6.1 >/dev/null 2>&1; then
+            gh release upload v0.6.1 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.1.apk --clobber
           else
-            gh release create v0.6.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.0.apk \
-              --title "Nexus Shell v0.6.0" \
-              --notes "Clean Architecture refactor (core/bridge/ui), Camera2 AE/AF warmup + JPEG_ORIENTATION + CAMERA_LOCK, LocalFileProvider content:// intents, API 30+ getCurrentLocation, Phase 3 MCP tools (wifi_info, wifi_scan, dialog, apps_list, app_launch -> 23 MCP tools), JVM unit tests + APK contract gate + in-app MCP self-diagnostics."
+            gh release create v0.6.1 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.1.apk \
+              --title "Nexus Shell v0.6.1" \
+              --notes "Fast ~1-min first-run Debian 13 essential setup, calm screen-reader progress bar + waiting guide, and on-demand optional packs (Node.js, Media/FFmpeg/yt-dlp, Build/SQLite) in Settings."
           fi

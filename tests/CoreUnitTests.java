@@ -1,5 +1,6 @@
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
+import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
 import com.ahmed.agyhub.mobile.core.TarPathUtils;
 
 import java.nio.charset.StandardCharsets;
@@ -17,6 +18,7 @@ public final class CoreUnitTests {
         testBridgePolicy();
         testHubOutputParser();
         testTarPathUtils();
+        testSetupProgressFormatter();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
 
@@ -108,6 +110,26 @@ public final class CoreUnitTests {
         String paxLine = (len1 + String.valueOf(len1 + 3).length() + 1) + " " + rec1;
         Map<String, String> pax = TarPathUtils.parsePax(paxLine.getBytes(StandardCharsets.UTF_8));
         check("usr/share/doc/ملف.txt".equals(pax.get("path")), "parsePax UTF-8 path");
+    }
+
+    private static void testSetupProgressFormatter() {
+        check(SetupProgressFormatter.downloadBucket(0) == 0, "bucket 0");
+        check(SetupProgressFormatter.downloadBucket(24) == 0, "bucket 24 -> 0");
+        check(SetupProgressFormatter.downloadBucket(25) == 25, "bucket 25");
+        check(SetupProgressFormatter.downloadBucket(74) == 50, "bucket 74 -> 50");
+        check(SetupProgressFormatter.downloadBucket(100) == 100, "bucket 100");
+        check(SetupProgressFormatter.overallDownloadPercent(50) == 20, "overallDownloadPercent 50 -> 20");
+
+        SetupProgressFormatter.AptStage s1 = SetupProgressFormatter.mapAptLineToStage("Hit:1 http://deb.debian.org trixie InRelease");
+        check(s1 != null && "updating".equals(s1.key), "apt Hit -> updating");
+        SetupProgressFormatter.AptStage s2 = SetupProgressFormatter.mapAptLineToStage("Need to get 42.1 MB of archives.");
+        check(s2 != null && "downloading".equals(s2.key), "apt Need to get -> downloading");
+        SetupProgressFormatter.AptStage s3 = SetupProgressFormatter.mapAptLineToStage("Unpacking python3 (3.13.2) ...");
+        check(s3 != null && "installing".equals(s3.key), "apt Unpacking -> installing");
+        SetupProgressFormatter.AptStage s4 = SetupProgressFormatter.mapAptLineToStage("Generating public/private ed25519 key pair.");
+        check(s4 != null && "ssh".equals(s4.key), "ssh-keygen -> ssh");
+        check(SetupProgressFormatter.mapAptLineToStage("Selecting previously unselected package foo.") == null,
+                "noisy apt line suppressed");
     }
 
     private static void check(boolean condition, String label) {

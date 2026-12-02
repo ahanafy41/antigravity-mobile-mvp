@@ -205,11 +205,11 @@ public final class SettingsController {
     private View buildLinuxScreen() {
         ScrollView scroll = UiTheme.makeSubScroll(activity);
         LinearLayout col = UiTheme.makeSubColumn(activity);
-        col.addView(makeSubHeader("بيئة لينكس وحزمة المطورين"));
+        col.addView(makeSubHeader("بيئة لينكس والباقات الاختيارية"));
 
-        Button checkBtn = UiTheme.makeFullWidthButton(activity, "فحص حالة الـ 13 أداة + agy-android", UiTheme.PRIMARY);
+        Button checkBtn = UiTheme.makeFullWidthButton(activity, "فحص حالة الأدوات المثبتة + agy-android", UiTheme.PRIMARY);
         checkBtn.setOnClickListener(v -> {
-            setLiveStatus("جاري فحص حالة جميع الأدوات الـ 13...");
+            setLiveStatus("جاري فحص حالة الأدوات المثبتة...");
             new Thread(() -> {
                 String report = LinuxEnv.checkCoreToolkit(activity);
                 setLiveStatus("اكتمل فحص الأدوات.");
@@ -218,12 +218,39 @@ public final class SettingsController {
         });
         col.addView(checkBtn);
 
-        Button completeBtn = UiTheme.makeFullWidthButton(activity, "تثبيت / استكمال النواقص من الـ 13 أداة", UiTheme.SUCCESS);
+        col.addView(UiTheme.makeSectionHeading(activity, "الباقات الاختيارية (تُثبّت عند الحاجة)"));
+
+        Button nodePackBtn = UiTheme.makeFullWidthButton(activity, "تثبيت باقة الويب (Node.js و npm)", UiTheme.SUCCESS);
+        nodePackBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "تثبيت باقة Node.js و npm",
+                LinuxEnv.buildNodePackInstallCommand(),
+                linuxOutputText));
+        col.addView(nodePackBtn);
+
+        Button mediaPackBtn = UiTheme.makeFullWidthButton(activity,
+                "تثبيت باقة الميديا و Python (pip و venv و FFmpeg و yt-dlp)", UiTheme.SUCCESS);
+        mediaPackBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "تثبيت باقة الميديا و Python",
+                LinuxEnv.buildMediaPythonPackInstallCommand(),
+                linuxOutputText));
+        col.addView(mediaPackBtn);
+
+        Button buildPackBtn = UiTheme.makeFullWidthButton(activity,
+                "تثبيت باقة المترجمات وقواعد البيانات (GCC/Make و SQLite3)", UiTheme.SUCCESS);
+        buildPackBtn.setOnClickListener(v -> runQuickLinuxTool(
+                "تثبيت باقة المترجمات وقواعد البيانات",
+                LinuxEnv.buildBuildDbPackInstallCommand(),
+                linuxOutputText));
+        col.addView(buildPackBtn);
+
+        Button completeBtn = UiTheme.makeFullWidthButton(activity, "تثبيت جميع الأدوات الـ 13 دفعة واحدة", UiTheme.BTN);
         completeBtn.setOnClickListener(v -> runQuickLinuxTool(
-                "استكمال حزمة الـ 13 أداة",
-                LinuxEnv.buildFullToolkitInstallCommand() + " && echo 'اكتمل فحص واستكمال الـ 13 أداة.'",
+                "استكمال جميع الأدوات الـ 13",
+                LinuxEnv.buildFullToolkitInstallCommand() + " && echo 'اكتمل تثبيت جميع الأدوات الـ 13.'",
                 linuxOutputText));
         col.addView(completeBtn);
+
+        col.addView(UiTheme.makeSectionHeading(activity, "صيانة بيئة Debian"));
 
         Button cleanBtn = UiTheme.makeFullWidthButton(activity, "تنظيف كاش apt و pip لتوفير المساحة", UiTheme.BTN);
         cleanBtn.setOnClickListener(v -> runQuickLinuxTool(
@@ -232,7 +259,7 @@ public final class SettingsController {
                 linuxOutputText));
         col.addView(cleanBtn);
 
-        Button reinstallBtn = UiTheme.makeFullWidthButton(activity, "إعادة تثبيت بيئة Debian والـ 13 أداة من الصفر", UiTheme.BTN);
+        Button reinstallBtn = UiTheme.makeFullWidthButton(activity, "إعادة التجهيز السريع لـ Debian من الصفر", UiTheme.BTN);
         reinstallBtn.setOnClickListener(v -> startManualDebianReinstallTask());
         col.addView(reinstallBtn);
 
@@ -240,7 +267,7 @@ public final class SettingsController {
         deleteBtn.setOnClickListener(v -> startDeleteDebianTask());
         col.addView(deleteBtn);
 
-        linuxOutputText = UiTheme.makeOutputBox(activity, "نتيجة فحص الأدوات ستظهر هنا.");
+        linuxOutputText = UiTheme.makeOutputBox(activity, "نتيجة فحص الأدوات أو تثبيت الباقات ستظهر هنا.");
         col.addView(linuxOutputText);
         scroll.addView(col);
         return scroll;
@@ -543,17 +570,25 @@ public final class SettingsController {
             return;
         }
         envTaskBusy = true;
-        setLiveStatus("بدأ إعادة تثبيت بيئة Debian والـ 13 أداة...");
+        setLiveStatus("بدأ التجهيز السريع لبيئة Debian...");
         new Thread(() -> {
             try {
-                LinuxEnv.installDebian(activity, msg -> {
-                    setLiveStatus(msg);
-                    host.onAppendTerminalLine("[إعداد Debian] " + msg);
+                LinuxEnv.installDebian(activity, new LinuxEnv.ProgressListener() {
+                    @Override
+                    public void onProgress(int percent, String headline, boolean announce) {
+                        if (announce) setLiveStatus(headline + " (" + percent + "%)");
+                        host.onAppendTerminalLine("[تجهيز " + percent + "%] " + headline);
+                    }
+
+                    @Override
+                    public void onDetailLog(String rawLine) {
+                        host.onAppendTerminalLine(rawLine);
+                    }
                 });
-                setLiveStatus("تم التثبيت بنجاح! جاري إعادة تشغيل الخادم داخل لينكس...");
+                setLiveStatus("تم التجهيز بنجاح! جاري إعادة تشغيل الخادم داخل لينكس...");
                 host.onRestartHub(false);
             } catch (Exception e) {
-                setLiveStatus("فشل التثبيت: " + e.getMessage());
+                setLiveStatus("فشل التجهيز: " + e.getMessage());
                 host.onAppendTerminalLine("[خطأ Debian] " + e.getMessage());
             } finally {
                 envTaskBusy = false;

@@ -8,6 +8,8 @@ import android.os.storage.StorageVolume;
 import android.system.ErrnoException;
 import android.system.Os;
 
+import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
+
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -32,12 +34,20 @@ public final class LinuxEnv {
     public static final String DEBIAN_ROOTFS_URL =
             "https://github.com/termux/proot-distro/releases/download/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz";
 
-    public static final String CORE_APT_PACKAGES =
-            "bash curl ca-certificates git nodejs npm python3 python3-pip python3-venv "
-                    + "tmux openssh-client sqlite3 jq unzip ffmpeg build-essential";
+    public static final String ESSENTIAL_APT_PACKAGES =
+            "bash curl ca-certificates git python3 tmux openssh-client jq unzip";
 
-    public interface StatusListener {
-        void onStatus(String message);
+    public static final String PACK_NODE_PACKAGES = "nodejs npm";
+    public static final String PACK_MEDIA_PYTHON_PACKAGES = "python3-pip python3-venv ffmpeg";
+    public static final String PACK_BUILD_DB_PACKAGES = "build-essential sqlite3";
+
+    public static final String CORE_APT_PACKAGES =
+            ESSENTIAL_APT_PACKAGES + " " + PACK_NODE_PACKAGES + " "
+                    + PACK_MEDIA_PYTHON_PACKAGES + " " + PACK_BUILD_DB_PACKAGES;
+
+    public interface ProgressListener {
+        void onProgress(int percent, String headline, boolean announce);
+        void onDetailLog(String rawLine);
     }
 
     public interface OutputListener {
@@ -297,7 +307,7 @@ public final class LinuxEnv {
         return pb;
     }
 
-    public static void installDebian(Context ctx, StatusListener listener) throws IOException {
+    public static void installDebian(Context ctx, ProgressListener listener) throws IOException {
         File libDir = new File(ctx.getApplicationInfo().nativeLibraryDir);
         File xzBin = new File(libDir, "libxz.so");
         File prootBin = new File(libDir, "libproot.so");
@@ -312,10 +322,10 @@ public final class LinuxEnv {
             archive.delete();
         }
 
-        emit(listener, "الخطوة 1 من 4: جاري تحميل صورة Debian ARM64 (~34 ميجابايت)...");
+        emitProgress(listener, 5, "الخطوة 1 من 4: جاري تحميل نواة لينكس الخفيفة (~35 ميجابايت)...", true);
         downloadWithProgress(DEBIAN_ROOTFS_URL, archive, listener);
 
-        emit(listener, "الخطوة 2 من 4: جاري فك ضغط نظام Debian...");
+        emitProgress(listener, 38, "الخطوة 2 من 4: جاري فك وتجهيز ملفات النظام، ثواني قليلة...", true);
         deleteRecursive(rootfs);
         if (!rootfs.mkdirs()) {
             throw new IOException("تعذر إنشاء مجلد بيئة لينكس.");
@@ -324,10 +334,14 @@ public final class LinuxEnv {
         ProcessBuilder xzPb = new ProcessBuilder(xzBin.getAbsolutePath(), "-dc", archive.getAbsolutePath());
         xzPb.environment().remove("LD_LIBRARY_PATH");
         Process xzProc = xzPb.start();
+        final boolean[] halfwayEmitted = {false};
         try {
             TarExtractor.extract(xzProc.getInputStream(), rootfs, 1, (files, bytes) -> {
-                long mb = bytes / (1024 * 1024);
-                emit(listener, "فك ملفات Debian: " + files + " ملف (" + mb + " ميجابايت)");
+                if (!halfwayEmitted[0] && files >= 1800) {
+                    halfwayEmitted[0] = true;
+                    emitProgress(listener, 48, "الخطوة 2 من 4: قطعنا نصف الطريق في تجهيز الملفات...", true);
+                }
+                emitLog(listener, "فك ملفات Debian: " + files + " ملف (" + (bytes / (1024 * 1024)) + " ميجابايت)");
             });
             int xzCode = xzProc.waitFor();
             if (xzCode != 0) {
@@ -342,30 +356,61 @@ public final class LinuxEnv {
             archive.delete();
         }
 
-        emit(listener, "الخطوة 3 من 4: جاري تهيئة مساحة العمل وجسر أندرويد وملفات الإعداد...");
+        emitProgress(listener, 55, "الخطوة 3 من 4: جاري تهيئة مساحة العمل وجسر أندرويد...", true);
         configureRootfsBase(ctx, rootfs);
 
-        emit(listener, "الخطوة 4 من 4: جاري تثبيت حزمة المطورين الكاملة (13 أداة: Node و Python و Git و tmux و SSH و FFmpeg و GCC و yt-dlp)...");
-        String setupScript = buildFullToolkitInstallCommand()
+        String setupScript = buildEssentialInstallCommand()
                 + " && if [ ! -f /root/.ssh/id_ed25519 ]; then "
                 + "mkdir -p /root/.ssh && chmod 700 /root/.ssh && "
-                + "ssh-keygen -t ed25519 -N '' -C 'antigravity-mobile' -f /root/.ssh/id_ed25519; fi";
+                + "ssh-keygen -t ed25519 -N '' -C 'nexus-shell' -f /root/.ssh/id_ed25519; fi";
 
+        final String[] lastStage = {""};
         int code = runCommandBlocking(ctx, setupScript, line -> {
-            if (line != null && !line.trim().isEmpty()) {
-                String trimmed = line.trim();
-                if (trimmed.length() > 95) trimmed = trimmed.substring(0, 95);
-                emit(listener, "تثبيت الحزمة: " + trimmed);
+            if (line == null || line.trim().isEmpty()) return;
+            emitLog(listener, line);
+            SetupProgressFormatter.AptStage stage = SetupProgressFormatter.mapAptLineToStage(line);
+            if (stage != null && !stage.key.equals(lastStage[0])) {
+                lastStage[0] = stage.key;
+                emitProgress(listener, stage.percent, stage.message, true);
             }
         });
         if (code != 0) {
-            throw new IOException("فشل تثبيت حزمة الأدوات في Debian (كود: " + code + ")");
+            throw new IOException("فشل تثبيت الأدوات الأساسية في Debian (كود: " + code + ")");
         }
 
         try (FileWriter fw = new FileWriter(getReadyMarker(ctx))) {
-            fw.write("ready-v0.3.0\n");
+            fw.write("ready-v0.6.1\n");
         }
-        emit(listener, "اكتمل تثبيت بيئة Debian وحزمة الـ 13 أداة ومفتاح SSH بنجاح.");
+        emitProgress(listener, 100, "الخطوة 4 من 4: اكتمل التجهيز السريع بنجاح! جاري فتح Nexus Shell...", true);
+    }
+
+    public static String buildEssentialInstallCommand() {
+        return "apt-get update && "
+                + "apt-get install -y --no-install-recommends " + ESSENTIAL_APT_PACKAGES + " && "
+                + "apt-get clean && rm -rf /var/lib/apt/lists/*";
+    }
+
+    public static String buildNodePackInstallCommand() {
+        return "apt-get update && "
+                + "apt-get install -y --no-install-recommends " + PACK_NODE_PACKAGES + " && "
+                + "apt-get clean && rm -rf /var/lib/apt/lists/* && "
+                + "echo 'تم تثبيت باقة Node.js و npm بنجاح.'";
+    }
+
+    public static String buildMediaPythonPackInstallCommand() {
+        return "apt-get update && "
+                + "apt-get install -y --no-install-recommends " + PACK_MEDIA_PYTHON_PACKAGES + " && "
+                + "rm -f /usr/lib/python*/EXTERNALLY-MANAGED && "
+                + "(command -v yt-dlp >/dev/null 2>&1 || pip install --no-cache-dir yt-dlp) && "
+                + "apt-get clean && rm -rf /var/lib/apt/lists/* /root/.cache/pip && "
+                + "echo 'تم تثبيت باقة الميديا و Python (pip, venv, FFmpeg, yt-dlp) بنجاح.'";
+    }
+
+    public static String buildBuildDbPackInstallCommand() {
+        return "apt-get update && "
+                + "apt-get install -y --no-install-recommends " + PACK_BUILD_DB_PACKAGES + " && "
+                + "apt-get clean && rm -rf /var/lib/apt/lists/* && "
+                + "echo 'تم تثبيت باقة المترجمات وقواعد البيانات (GCC/Make, SQLite3) بنجاح.'";
     }
 
     public static String buildFullToolkitInstallCommand() {
@@ -697,7 +742,7 @@ public final class LinuxEnv {
         return !fileInCanonParent.getCanonicalFile().equals(fileInCanonParent.getAbsoluteFile());
     }
 
-    private static void downloadWithProgress(String urlStr, File dest, StatusListener listener) throws IOException {
+    private static void downloadWithProgress(String urlStr, File dest, ProgressListener listener) throws IOException {
         String currentUrl = urlStr;
         HttpURLConnection conn = null;
         for (int hops = 0; hops < 6; hops++) {
@@ -705,7 +750,7 @@ public final class LinuxEnv {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             conn.setInstanceFollowRedirects(false);
-            conn.setRequestProperty("User-Agent", "AntigravityMobile/0.3.0");
+            conn.setRequestProperty("User-Agent", "NexusShell/0.6.1");
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");
@@ -727,16 +772,19 @@ public final class LinuxEnv {
              FileOutputStream fos = new FileOutputStream(dest)) {
             byte[] buf = new byte[32768];
             long downloaded = 0;
-            int lastPct = -1;
+            int lastBucket = 0;
             int n;
             while ((n = is.read(buf)) != -1) {
                 fos.write(buf, 0, n);
                 downloaded += n;
                 if (total > 0) {
                     int pct = (int) ((downloaded * 100) / total);
-                    if (pct != lastPct && (pct % 5 == 0 || pct == 100)) {
-                        lastPct = pct;
-                        emit(listener, "جاري تحميل صورة Debian: " + pct + "%");
+                    int bucket = SetupProgressFormatter.downloadBucket(pct);
+                    if (bucket > lastBucket) {
+                        lastBucket = bucket;
+                        int overall = SetupProgressFormatter.overallDownloadPercent(bucket);
+                        emitProgress(listener, overall,
+                                "الخطوة 1 من 4: تم تحميل " + bucket + "% من نواة النظام.", true);
                     }
                 }
             }
@@ -745,7 +793,11 @@ public final class LinuxEnv {
         }
     }
 
-    private static void emit(StatusListener listener, String msg) {
-        if (listener != null) listener.onStatus(msg);
+    private static void emitProgress(ProgressListener listener, int percent, String headline, boolean announce) {
+        if (listener != null) listener.onProgress(percent, headline, announce);
+    }
+
+    private static void emitLog(ProgressListener listener, String rawLine) {
+        if (listener != null) listener.onDetailLog(rawLine);
     }
 }

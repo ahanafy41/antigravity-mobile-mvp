@@ -28,20 +28,19 @@ public final class SettingsDialogs {
     private SettingsDialogs() {}
 
     public static void showFirstRunWelcomeDialog(Activity activity, Runnable onStartInstall, Runnable onSkip) {
-        String details = "أهلاً بك في Nexus Shell — بيئة تطوير وذكاء اصطناعي متكاملة على أندرويد بدون روت ومتوافقة بالكامل مع قارئات الشاشة.\n\n"
-                + "ماذا سيحدث الآن في التشغيل الأول؟\n"
-                + "- تحميل بيئة Debian ARM64 الكاملة (~34 ميجابايت).\n"
-                + "- تثبيت حزمة المطورين (13 أداة): Node.js، npm، Python 3، pip، Git، tmux، OpenSSH، SQLite3، jq، unzip، FFmpeg، أدوات البناء GCC/Make، و yt-dlp.\n"
-                + "- توليد مفتاح SSH (ed25519) وتجهيز مساحة العمل الداخلية /root/workspace.\n"
-                + "- تفعيل جسر أندرويد الرسمي (23 أداة MCP): البطارية، الشبكة، الواي فاي، الفلاش، الاهتزاز، GPS، النطق الصوتي، الحساسات، الميكروفون، السطوع، الكاميرا، مربعات الحوار، والتطبيقات.\n\n"
-                + "المساحة المطلوبة بعد الفك: حوالي 450 ميجابايت، ويستغرق التجهيز من 2 إلى 4 دقائق حسب سرعة الإنترنت.";
+        String details = "أهلاً بك في Nexus Shell — بيئة ذكاء اصطناعي وتطوير كاملة على أندرويد ومتوافقة مع قارئات الشاشة.\n\n"
+                + "في التشغيل الأول، سنجهّز لك النظام السريع في حوالي دقيقة واحدة فقط:\n"
+                + "- تحميل نواة Debian 13 الخفيفة (~35 ميجابايت).\n"
+                + "- تثبيت الأدوات الأساسية السريعة (Python 3 و Git و SSH و tmux و curl و jq).\n"
+                + "- تفعيل جسر أندرويد الرسمي (23 أداة للتحكم الآمن في هاتفك).\n\n"
+                + "يمكنك لاحقاً من الإعدادات تثبيت باقات إضافية بضغطة زر متى احتجتها (مثل Node.js أو FFmpeg أو أدوات البناء GCC).";
 
         new AlertDialog.Builder(activity)
                 .setTitle("مرحباً بك في Nexus Shell")
                 .setMessage(details)
                 .setCancelable(false)
-                .setPositiveButton("ابدأ التثبيت الآن", (d, w) -> onStartInstall.run())
-                .setNegativeButton("تخطي مؤقتاً (الوضع الأساسي)", (d, w) -> onSkip.run())
+                .setPositiveButton("ابدأ التجهيز السريع (~دقيقة)", (d, w) -> onStartInstall.run())
+                .setNegativeButton("تخطي الآن (الوضع الأساسي)", (d, w) -> onSkip.run())
                 .show();
     }
 

@@ -21,6 +21,8 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -55,6 +57,7 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
     private View tabBar;
     private View mainContentFrame;
     private View setupPane;
+    private ProgressBar setupProgressBar;
     private TextView setupStatusText;
     private Button setupRetryBtn;
 
@@ -189,15 +192,18 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
     }
 
     private View buildFirstRunSetupPane() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         LinearLayout pane = new LinearLayout(this);
         pane.setOrientation(LinearLayout.VERTICAL);
         pane.setGravity(Gravity.CENTER_VERTICAL);
         pane.setPadding(UiTheme.dp(this, 20), UiTheme.dp(this, 24), UiTheme.dp(this, 20), UiTheme.dp(this, 24));
-        pane.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         TextView title = new TextView(this);
-        title.setText("تجهيز بيئة Nexus Shell الكاملة");
+        title.setText("التجهيز السريع لـ Nexus Shell");
         title.setTextColor(UiTheme.ACCENT);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -205,7 +211,7 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         pane.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("يتم الآن تلقائياً تحميل بيئة Debian ARM64 وتثبيت الـ 13 أداة الأساسية وتوليد مفتاح SSH قبل فتح الواجهة.");
+        subtitle.setText("نجهّز الآن النواة الخفيفة والأدوات الأساسية فقط لبدء سريع وبدون انتظار طويل (حوالي دقيقة واحدة).");
         subtitle.setTextColor(UiTheme.MUTED);
         subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
@@ -214,8 +220,18 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         subtitle.setLayoutParams(subLp);
         pane.addView(subtitle);
 
+        setupProgressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        setupProgressBar.setMax(100);
+        setupProgressBar.setProgress(0);
+        setupProgressBar.setContentDescription("نسبة التجهيز: 0 بالمئة");
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, UiTheme.dp(this, 18));
+        pbLp.topMargin = UiTheme.dp(this, 16);
+        setupProgressBar.setLayoutParams(pbLp);
+        pane.addView(setupProgressBar);
+
         setupStatusText = new TextView(this);
-        setupStatusText.setText("جاري بدء التجهيز...");
+        setupStatusText.setText("جاهز للبدء...");
         setupStatusText.setTextColor(UiTheme.TEXT);
         setupStatusText.setBackgroundColor(UiTheme.SURFACE);
         setupStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -224,19 +240,38 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         setupStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stLp.topMargin = UiTheme.dp(this, 18);
+        stLp.topMargin = UiTheme.dp(this, 12);
         setupStatusText.setLayoutParams(stLp);
         pane.addView(setupStatusText);
 
-        setupRetryBtn = UiTheme.makeFullWidthButton(this, "إعادة محاولة التثبيت التلقائي", UiTheme.PRIMARY);
+        TextView waitGuide = new TextView(this);
+        waitGuide.setText("ماذا ستحصل عليه بعد لحظات؟\n"
+                + "• واجهة ذكاء اصطناعي كاملة متوافقة مع قارئ الشاشة والصوت.\n"
+                + "• تيرمينال لينكس سطري تضغط على أي سطر فيه لنسخه مباشرة.\n"
+                + "• جسر أندرويد (23 أداة) للتحكم الآمن في هاتفك.\n"
+                + "• باقات اختيارية في الإعدادات (Node.js، الميديا و FFmpeg، المترجمات) تثبّتها وقت الحاجة فقط.");
+        waitGuide.setTextColor(UiTheme.MUTED);
+        waitGuide.setBackgroundColor(UiTheme.PANEL_BG);
+        waitGuide.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        waitGuide.setPadding(UiTheme.dp(this, 14), UiTheme.dp(this, 12),
+                UiTheme.dp(this, 14), UiTheme.dp(this, 12));
+        LinearLayout.LayoutParams wgLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wgLp.topMargin = UiTheme.dp(this, 14);
+        waitGuide.setLayoutParams(wgLp);
+        pane.addView(waitGuide);
+
+        setupRetryBtn = UiTheme.makeFullWidthButton(this, "إعادة محاولة التجهيز السريع", UiTheme.PRIMARY);
         setupRetryBtn.setVisibility(View.GONE);
         setupRetryBtn.setOnClickListener(v -> startAutoFirstRunInstall());
         pane.addView(setupRetryBtn);
 
-        Button skipBtn = UiTheme.makeFullWidthButton(this, "تخطي مؤقتاً وفتح الوضع الأساسي بدون لينكس", UiTheme.BTN);
+        Button skipBtn = UiTheme.makeFullWidthButton(this, "تخطي الآن وفتح الوضع الأساسي بدون لينكس", UiTheme.BTN);
         skipBtn.setOnClickListener(v -> enterMainWorkspace(false));
         pane.addView(skipBtn);
-        return pane;
+
+        scroll.addView(pane);
+        return scroll;
     }
 
     private void showFirstRunSetupAndPrompt() {
@@ -244,7 +279,9 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         tabBar.setVisibility(View.GONE);
         mainContentFrame.setVisibility(View.GONE);
         setupRetryBtn.setVisibility(View.GONE);
-        setupStatusText.setText("في انتظار موافقتك لبدء التجهيز الأولي...");
+        setupProgressBar.setProgress(0);
+        setupProgressBar.setContentDescription("نسبة التجهيز: 0 بالمئة");
+        setupStatusText.setText("في انتظار موافقتك لبدء التجهيز السريع...");
         SettingsDialogs.showFirstRunWelcomeDialog(this, this::startAutoFirstRunInstall, () -> enterMainWorkspace(false));
     }
 
@@ -253,21 +290,36 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         firstRunBusy = true;
         runOnUiThread(() -> {
             setupRetryBtn.setVisibility(View.GONE);
-            setupStatusText.setText("جاري تهيئة بيئة Debian وتثبيت حزمة المطورين الـ 13 أداة تلقائياً...");
+            setupProgressBar.setProgress(2);
+            setupProgressBar.setContentDescription("نسبة التجهيز: 2 بالمئة");
+            setupStatusText.setText("بدأ التجهيز السريع الآن، سنبلغك فقط عند كل خطوة رئيسية...");
         });
 
         new Thread(() -> {
             try {
-                LinuxEnv.installDebian(this, msg -> {
-                    runOnUiThread(() -> setupStatusText.setText(msg));
-                    terminalController.appendLine("[تهيئة أولى] " + msg);
+                LinuxEnv.installDebian(this, new LinuxEnv.ProgressListener() {
+                    @Override
+                    public void onProgress(int percent, String headline, boolean announce) {
+                        runOnUiThread(() -> {
+                            setupProgressBar.setProgress(percent);
+                            setupProgressBar.setContentDescription("نسبة التجهيز: " + percent + " بالمئة");
+                            if (announce) {
+                                setupStatusText.setText(headline + " (" + percent + "%)");
+                            }
+                        });
+                        terminalController.appendLine("[تجهيز " + percent + "%] " + headline);
+                    }
+
+                    @Override
+                    public void onDetailLog(String rawLine) {
+                        terminalController.appendLine(rawLine);
+                    }
                 });
-                runOnUiThread(() -> setupStatusText.setText("تم تجهيز بيئة لينكس الكاملة بنجاح! جاري فتح الواجهة..."));
                 hubController.resetLoadedUrl();
                 enterMainWorkspace(true);
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    setupStatusText.setText("تعذر إكمال التثبيت التلقائي: " + e.getMessage()
+                    setupStatusText.setText("تعذر إكمال التجهيز: " + e.getMessage()
                             + "\nتأكد من الإنترنت والمساحة الفاضية ثم اضغط إعادة المحاولة.");
                     setupRetryBtn.setVisibility(View.VISIBLE);
                 });
