@@ -537,7 +537,12 @@ public final class LinuxEnv {
             fw.write("  tts) shift; TXT=\"$*\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"text\": sys.argv[1]}))' \"$TXT\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/tts\"; echo ;;\n");
             fw.write("  wakelock) VAL=\"${2:-}\"; if [ -z \"$VAL\" ]; then D='{}'; elif [ \"$VAL\" = \"off\" ] || [ \"$VAL\" = \"false\" ]; then D='{\"enabled\":false}'; else D='{\"enabled\":true}'; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/wakelock\"; echo ;;\n");
             fw.write("  toast) shift; TXT=\"$*\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"message\": sys.argv[1]}))' \"$TXT\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/toast\"; echo ;;\n");
-            fw.write("  *) echo 'Usage: agy-android {battery|network|clip-get|clip-set|notify|open|torch|vibrate|location|volume|tts|wakelock|toast}' ;;\n");
+            fw.write("  sensors) curl -sS -H \"$AUTH\" \"$BASE/api/sensors\"; echo ;;\n");
+            fw.write("  sensor) S=\"${2:-accelerometer}\"; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"{\\\"sensor\\\":\\\"$S\\\"}\" \"$BASE/api/sensor\"; echo ;;\n");
+            fw.write("  mic) ACT=\"${2:-status}\"; OUT=\"${3:-}\"; if [ -n \"$OUT\" ]; then D=\"{\\\"action\\\":\\\"$ACT\\\",\\\"output_path\\\":\\\"$OUT\\\"}\"; else D=\"{\\\"action\\\":\\\"$ACT\\\"}\"; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/mic\"; echo ;;\n");
+            fw.write("  brightness) V=\"${2:-}\"; if [ -z \"$V\" ]; then D='{}'; elif [ \"$V\" = \"auto\" ]; then D='{\"mode\":\"auto\"}'; else D=\"{\\\"percent\\\":$V}\"; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/brightness\"; echo ;;\n");
+            fw.write("  photo) F=\"${2:-back}\"; OUT=\"${3:-}\"; if [ -n \"$OUT\" ]; then D=\"{\\\"facing\\\":\\\"$F\\\",\\\"output_path\\\":\\\"$OUT\\\"}\"; else D=\"{\\\"facing\\\":\\\"$F\\\"}\"; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/photo\"; echo ;;\n");
+            fw.write("  *) echo 'Usage: agy-android {battery|network|clip-get|clip-set|notify|open|torch|vibrate|location|volume|tts|wakelock|toast|sensors|sensor|mic|brightness|photo}' ;;\n");
             fw.write("esac\n");
         }
         try {

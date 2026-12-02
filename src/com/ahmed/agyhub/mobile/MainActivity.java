@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     private static final int REQ_MIC_FOR_WEB = 1002;
     private static final int REQ_STORAGE_LEGACY = 1003;
     private static final int REQ_LOCATION_PERM = 1004;
+    private static final int REQ_CAMERA_PERM = 1005;
     private static final int MAX_TERM_LINES = 1500;
 
     private static final int SETTINGS_MENU = 0;
@@ -131,6 +132,8 @@ public class MainActivity extends Activity {
     private Button bridgeHardwareBtn;
     private Button micPermBtn;
     private Button locPermBtn;
+    private Button camPermBtn;
+    private Button writeSettingsPermBtn;
     private Button storagePermBtn;
     private Button batteryPermBtn;
 
@@ -889,6 +892,14 @@ public class MainActivity extends Activity {
         locPermBtn.setOnClickListener(v -> requestLocationPermission());
         col.addView(locPermBtn);
 
+        camPermBtn = makeFullWidthButton("صلاحية الكاميرا (التقاط الصور)", COLOR_BTN);
+        camPermBtn.setOnClickListener(v -> requestCameraPermission());
+        col.addView(camPermBtn);
+
+        writeSettingsPermBtn = makeFullWidthButton("صلاحية تعديل سطوع الشاشة (WRITE_SETTINGS)", COLOR_BTN);
+        writeSettingsPermBtn.setOnClickListener(v -> openWriteSettingsPermission());
+        col.addView(writeSettingsPermBtn);
+
         storagePermBtn = makeFullWidthButton("صلاحية الوصول لملفات الموبايل وكارت الميموري", COLOR_BTN);
         storagePermBtn.setOnClickListener(v -> requestAllFilesPermission());
         col.addView(storagePermBtn);
@@ -1235,7 +1246,7 @@ public class MainActivity extends Activity {
                     ? (HubService.runningInDebian ? "Debian لينكس" : "الوضع الأساسي")
                     : "قيد التشغيل";
             String bridgeInfo = (HubService.activeBridge != null && HubService.activeBridge.getPort() > 0)
-                    ? "شغال (13 أداة MCP، منفذ " + HubService.activeBridge.getPort() + ")" : "غير متصل";
+                    ? "شغال (18 أداة MCP، منفذ " + HubService.activeBridge.getPort() + ")" : "غير متصل";
 
             if (debianReady) {
                 envSummaryText.setText("البيئة: " + serverMode + " | الجسر: " + bridgeInfo);
@@ -1275,6 +1286,13 @@ public class MainActivity extends Activity {
                     || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
                     == PackageManager.PERMISSION_GRANTED;
             locPermBtn.setText("صلاحية الموقع الجغرافي (GPS): " + (locOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
+
+            boolean camOk = checkSelfPermission(Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED;
+            camPermBtn.setText("صلاحية الكاميرا (CAMERA): " + (camOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
+
+            boolean wsOk = Settings.System.canWrite(this);
+            writeSettingsPermBtn.setText("صلاحية تعديل سطوع الشاشة: " + (wsOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
 
             boolean storageOk = hasAllFilesPermission();
             storagePermBtn.setText("صلاحية الملفات (/sdcard و /ext_sd): "
@@ -1533,6 +1551,29 @@ public class MainActivity extends Activity {
                 },
                 REQ_LOCATION_PERM
         );
+    }
+
+    private void requestCameraPermission() {
+        if (checkSelfPermission(Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            setEnvLiveStatus("صلاحية الكاميرا ممنوحة بالفعل.");
+            return;
+        }
+        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA_PERM);
+    }
+
+    private void openWriteSettingsPermission() {
+        if (Settings.System.canWrite(this)) {
+            setEnvLiveStatus("صلاحية تعديل سطوع الشاشة ممنوحة بالفعل.");
+            return;
+        }
+        try {
+            Intent i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS);
+            i.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            setEnvLiveStatus("تعذر فتح إعدادات تعديل النظام.");
+        }
     }
 
     private boolean hasAllFilesPermission() {

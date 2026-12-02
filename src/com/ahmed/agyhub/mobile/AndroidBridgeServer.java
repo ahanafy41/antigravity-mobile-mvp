@@ -66,6 +66,7 @@ public final class AndroidBridgeServer {
     private final Context ctx;
     private final String authToken;
     private final AndroidHardwareTools hardwareTools;
+    private final AndroidPhase2Tools phase2Tools;
     private final AtomicInteger notifSeq = new AtomicInteger(5000);
     private volatile boolean running = false;
     private volatile int port = -1;
@@ -76,6 +77,7 @@ public final class AndroidBridgeServer {
         this.ctx = ctx.getApplicationContext();
         this.authToken = generateToken();
         this.hardwareTools = new AndroidHardwareTools(this.ctx);
+        this.phase2Tools = new AndroidPhase2Tools(this.ctx);
         ensureAlertChannel();
     }
 
@@ -140,6 +142,7 @@ public final class AndroidBridgeServer {
     public void stop() {
         running = false;
         hardwareTools.shutdown();
+        phase2Tools.shutdown();
         if (serverSocket != null) {
             try {
                 serverSocket.close();
@@ -254,7 +257,7 @@ public final class AndroidBridgeServer {
                 result.put("capabilities", caps);
                 JSONObject info = new JSONObject();
                 info.put("name", "android-bridge");
-                info.put("version", "0.4.0");
+                info.put("version", "0.5.0");
                 result.put("serverInfo", info);
                 resp.put("result", result);
                 sendJson(out, 200, resp.toString());
@@ -351,6 +354,21 @@ public final class AndroidBridgeServer {
                 case "/api/toast":
                     toolName = "android_toast";
                     break;
+                case "/api/sensors":
+                    toolName = "android_sensor_list";
+                    break;
+                case "/api/sensor":
+                    toolName = "android_sensor_read";
+                    break;
+                case "/api/mic":
+                    toolName = "android_mic_record";
+                    break;
+                case "/api/brightness":
+                    toolName = "android_brightness";
+                    break;
+                case "/api/photo":
+                    toolName = "android_camera_photo";
+                    break;
                 default:
                     sendJson(out, 404, "{\"ok\":false,\"error\":\"unknown api endpoint\"}");
                     return;
@@ -395,6 +413,16 @@ public final class AndroidBridgeServer {
                 return hardwareTools.handleWakeLock(args);
             case "android_toast":
                 return hardwareTools.showToast(args);
+            case "android_sensor_list":
+                return phase2Tools.listSensors();
+            case "android_sensor_read":
+                return phase2Tools.readSensor(args);
+            case "android_mic_record":
+                return phase2Tools.handleMicRecord(args);
+            case "android_brightness":
+                return phase2Tools.handleBrightness(args);
+            case "android_camera_photo":
+                return phase2Tools.capturePhoto(args);
             default:
                 return errorJson("Unknown tool: " + name);
         }
@@ -732,6 +760,57 @@ public final class AndroidBridgeServer {
                 "Display a quick Android Toast popup message on screen.",
                 toastProps,
                 new JSONArray().put("message")
+        ));
+
+        // Phase 2 tools (Sensors, Mic Recorder, Brightness, Camera Photo)
+        tools.put(makeToolSchema(
+                "android_sensor_list",
+                "List all available hardware sensors on the Android device (accelerometer, gyroscope, light, proximity, etc.).",
+                new JSONObject(),
+                new JSONArray()
+        ));
+
+        JSONObject sensorReadProps = new JSONObject();
+        sensorReadProps.put("sensor", new JSONObject().put("type", "string").put("description", "Sensor alias: accelerometer, gyroscope, light, proximity, magnetic_field, pressure, gravity, rotation_vector, or numeric type"));
+        sensorReadProps.put("timeout_ms", new JSONObject().put("type", "integer").put("description", "Timeout in ms (500..10000, default 3000)"));
+        tools.put(makeToolSchema(
+                "android_sensor_read",
+                "Read an instantaneous value from an Android hardware sensor.",
+                sensorReadProps,
+                new JSONArray().put("sensor")
+        ));
+
+        JSONObject micProps = new JSONObject();
+        micProps.put("action", new JSONObject().put("type", "string").put("description", "Action: start, stop, or status"));
+        micProps.put("output_path", new JSONObject().put("type", "string").put("description", "Optional output .m4a file path (default /sdcard/Download/nexus_rec_<ts>.m4a)"));
+        micProps.put("max_duration_sec", new JSONObject().put("type", "integer").put("description", "Max recording duration in seconds (5..3600, default 300)"));
+        tools.put(makeToolSchema(
+                "android_mic_record",
+                "Start, stop, or check status of microphone audio recording (.m4a).",
+                micProps,
+                new JSONArray().put("action")
+        ));
+
+        JSONObject brightProps = new JSONObject();
+        brightProps.put("level", new JSONObject().put("type", "integer").put("description", "Optional raw screen brightness 0..255"));
+        brightProps.put("percent", new JSONObject().put("type", "integer").put("description", "Optional screen brightness percentage 0..100"));
+        brightProps.put("mode", new JSONObject().put("type", "string").put("description", "Optional mode: manual or auto"));
+        tools.put(makeToolSchema(
+                "android_brightness",
+                "Read or set Android screen brightness level/percentage or auto/manual mode.",
+                brightProps,
+                new JSONArray()
+        ));
+
+        JSONObject camProps = new JSONObject();
+        camProps.put("facing", new JSONObject().put("type", "string").put("description", "Camera facing: back (default) or front"));
+        camProps.put("output_path", new JSONObject().put("type", "string").put("description", "Optional output .jpg path (default /sdcard/Download/nexus_photo_<ts>.jpg)"));
+        camProps.put("timeout_ms", new JSONObject().put("type", "integer").put("description", "Timeout in ms (3000..20000, default 10000)"));
+        tools.put(makeToolSchema(
+                "android_camera_photo",
+                "Capture a still JPEG photo using the back or front camera and return its saved file path.",
+                camProps,
+                new JSONArray()
         ));
 
         return tools;
