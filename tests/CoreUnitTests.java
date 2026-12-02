@@ -1,0 +1,119 @@
+import com.ahmed.agyhub.mobile.core.BridgePolicy;
+import com.ahmed.agyhub.mobile.core.HubOutputParser;
+import com.ahmed.agyhub.mobile.core.TarPathUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+/**
+ * Pure-JVM unit tests for core/ package (zero android.jar / zero external dependencies).
+ * Runs in GitHub Actions CI BEFORE APK compilation and signing.
+ */
+public final class CoreUnitTests {
+
+    private static int passed = 0;
+
+    public static void main(String[] args) {
+        testBridgePolicy();
+        testHubOutputParser();
+        testTarPathUtils();
+        System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
+    }
+
+    private static void testBridgePolicy() {
+        check(BridgePolicy.constantTimeEquals("Bearer abc123", "Bearer abc123"), "constantTimeEquals match");
+        check(!BridgePolicy.constantTimeEquals("Bearer abc123", "Bearer abc124"), "constantTimeEquals mismatch");
+        check(!BridgePolicy.constantTimeEquals("short", "longer"), "constantTimeEquals diff len");
+        check(!BridgePolicy.constantTimeEquals(null, "abc"), "constantTimeEquals null left");
+        check(!BridgePolicy.constantTimeEquals("abc", null), "constantTimeEquals null right");
+
+        check(BridgePolicy.isLocalHost("127.0.0.1"), "isLocalHost 127.0.0.1");
+        check(BridgePolicy.isLocalHost("localhost"), "isLocalHost localhost");
+        check(BridgePolicy.isLocalHost("LOCALHOST"), "isLocalHost uppercase");
+        check(!BridgePolicy.isLocalHost("192.168.1.5"), "isLocalHost lan ip rejected");
+        check(!BridgePolicy.isLocalHost("example.com"), "isLocalHost external rejected");
+        check(!BridgePolicy.isLocalHost(null), "isLocalHost null rejected");
+
+        check(BridgePolicy.isAllowedHttpUrl("https://google.com"), "https allowed");
+        check(BridgePolicy.isAllowedHttpUrl("http://127.0.0.1:4410"), "http allowed");
+        check(!BridgePolicy.isAllowedHttpUrl("file:///sdcard/a.jpg"), "file:// rejected");
+        check(!BridgePolicy.isAllowedHttpUrl("javascript:alert(1)"), "javascript: rejected");
+
+        check(BridgePolicy.isAllowedStorageFilePath("/sdcard/Download/photo.jpg"), "/sdcard allowed");
+        check(BridgePolicy.isAllowedStorageFilePath("/storage/9C33-6BBD/video.mp4"), "/storage allowed");
+        check(BridgePolicy.isAllowedStorageFilePath("/ext_sd/notes.txt"), "/ext_sd allowed");
+        check(!BridgePolicy.isAllowedStorageFilePath("/sdcard/../data/data/secret"), "path traversal rejected");
+        check(!BridgePolicy.isAllowedStorageFilePath("/etc/passwd"), "/etc rejected");
+        check(!BridgePolicy.isAllowedStorageFilePath("/sdcard/bad\0name"), "null byte rejected");
+        check(!BridgePolicy.isAllowedStorageFilePath(null), "null path rejected");
+
+        check(BridgePolicy.isAllowedOpenTarget("https://example.com"), "open target https");
+        check(BridgePolicy.isAllowedOpenTarget("/sdcard/test.pdf"), "open target sdcard");
+        check(!BridgePolicy.isAllowedOpenTarget("content://com.android.contacts/1"), "open target content rejected");
+        check(!BridgePolicy.isAllowedOpenTarget("tel:12345"), "open target tel rejected");
+
+        check(BridgePolicy.containsArabic("مرحباً أحمد"), "containsArabic true");
+        check(BridgePolicy.containsArabic("Hello عالم"), "containsArabic mixed");
+        check(!BridgePolicy.containsArabic("Nexus Shell 0.6.0"), "containsArabic false");
+        check(!BridgePolicy.containsArabic(null), "containsArabic null");
+
+        check(BridgePolicy.clampInt(-5, 0, 100) == 0, "clampInt min");
+        check(BridgePolicy.clampInt(42, 0, 100) == 42, "clampInt mid");
+        check(BridgePolicy.clampInt(200, 0, 100) == 100, "clampInt max");
+        check(BridgePolicy.clampLong(100L, 500L, 10000L) == 500L, "clampLong min");
+        check(BridgePolicy.clampLong(50000L, 500L, 10000L) == 10000L, "clampLong max");
+    }
+
+    private static void testHubOutputParser() {
+        HubOutputParser.HubUrlMatch m1 = HubOutputParser.parseHubTokenUrl(
+                "Hub listening at http://localhost:4412/#t=deadbeef0123 ready");
+        check(m1 != null, "parseHubTokenUrl localhost match");
+        check(m1.port == 4412, "parseHubTokenUrl port 4412");
+        check("http://127.0.0.1:4412/#t=deadbeef0123".equals(m1.normalizedUrl), "localhost normalized to 127.0.0.1");
+
+        HubOutputParser.HubUrlMatch m2 = HubOutputParser.parseHubTokenUrl(
+                "URL: http://127.0.0.1:4410/#t=a1b2c3d4");
+        check(m2 != null && m2.port == 4410, "parseHubTokenUrl 127.0.0.1 match");
+        check(HubOutputParser.parseHubTokenUrl("Listening on http://127.0.0.1:4410/") == null, "no token ignored");
+        check(HubOutputParser.parseHubTokenUrl(null) == null, "null line ignored");
+
+        String auth = HubOutputParser.parseGoogleAuthUrl(
+                "Please open \"https://accounts.google.com/o/oauth2/v2/auth?client_id=123&scope=openid\" to continue");
+        check("https://accounts.google.com/o/oauth2/v2/auth?client_id=123&scope=openid".equals(auth),
+                "parseGoogleAuthUrl extracted cleanly");
+        check(HubOutputParser.parseGoogleAuthUrl("https://example.com/auth") == null, "non-google url ignored");
+    }
+
+    private static void testTarPathUtils() {
+        check("usr/bin/bash".equals(TarPathUtils.stripPath("./debian-trixie/usr/bin/bash", 1)), "stripPath 1");
+        check("bin/sh".equals(TarPathUtils.stripPath("a/b/bin/sh", 2)), "stripPath 2");
+        check(TarPathUtils.stripPath("debian-trixie", 1) == null, "stripPath top dir skipped");
+        check(TarPathUtils.stripPath("root/../../etc/passwd", 1) == null, "stripPath traversal blocked");
+        check(TarPathUtils.stripPath("", 1) == null, "stripPath empty");
+
+        byte[] zeros = new byte[512];
+        check(TarPathUtils.isZeroBlock(zeros), "isZeroBlock true");
+        zeros[511] = 1;
+        check(!TarPathUtils.isZeroBlock(zeros), "isZeroBlock false");
+
+        byte[] oct = "0000755\0".getBytes(StandardCharsets.US_ASCII);
+        check(TarPathUtils.parseOctal(oct, 0, oct.length) == 0755L, "parseOctal 0755");
+        check(TarPathUtils.parseOctal("        ".getBytes(StandardCharsets.US_ASCII), 0, 8) == 0L, "parseOctal spaces");
+
+        byte[] str = "hello.txt\0ignored".getBytes(StandardCharsets.US_ASCII);
+        check("hello.txt".equals(TarPathUtils.parseString(str, 0, str.length)), "parseString NUL");
+
+        String rec1 = "path=usr/share/doc/ملف.txt\n";
+        int len1 = rec1.getBytes(StandardCharsets.UTF_8).length;
+        String paxLine = (len1 + String.valueOf(len1 + 3).length() + 1) + " " + rec1;
+        Map<String, String> pax = TarPathUtils.parsePax(paxLine.getBytes(StandardCharsets.UTF_8));
+        check("usr/share/doc/ملف.txt".equals(pax.get("path")), "parsePax UTF-8 path");
+    }
+
+    private static void check(boolean condition, String label) {
+        if (!condition) {
+            throw new AssertionError("FAILED: " + label);
+        }
+        passed++;
+    }
+}

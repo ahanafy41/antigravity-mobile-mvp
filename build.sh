@@ -50,11 +50,12 @@ aapt2 link \
   build/res.zip
 
 echo "[3/7] Compiling Java sources..."
+mapfile -t JAVA_FILES < <(find src -name '*.java' | sort)
 javac -source 11 -target 11 -Xlint:-options \
   -classpath "$ANDROID_JAR" \
   -d build/classes \
   build/gen/com/ahmed/agyhub/mobile/R.java \
-  src/com/ahmed/agyhub/mobile/*.java
+  "${JAVA_FILES[@]}"
 
 echo "[4/7] Translating bytecode to DEX with d8..."
 mapfile -t CLASS_FILES < <(find build/classes -name '*.class')

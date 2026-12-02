@@ -542,7 +542,12 @@ public final class LinuxEnv {
             fw.write("  mic) ACT=\"${2:-status}\"; OUT=\"${3:-}\"; if [ -n \"$OUT\" ]; then D=\"{\\\"action\\\":\\\"$ACT\\\",\\\"output_path\\\":\\\"$OUT\\\"}\"; else D=\"{\\\"action\\\":\\\"$ACT\\\"}\"; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/mic\"; echo ;;\n");
             fw.write("  brightness) V=\"${2:-}\"; if [ -z \"$V\" ]; then D='{}'; elif [ \"$V\" = \"auto\" ]; then D='{\"mode\":\"auto\"}'; else D=\"{\\\"percent\\\":$V}\"; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/brightness\"; echo ;;\n");
             fw.write("  photo) F=\"${2:-back}\"; OUT=\"${3:-}\"; if [ -n \"$OUT\" ]; then D=\"{\\\"facing\\\":\\\"$F\\\",\\\"output_path\\\":\\\"$OUT\\\"}\"; else D=\"{\\\"facing\\\":\\\"$F\\\"}\"; fi; curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$D\" \"$BASE/api/photo\"; echo ;;\n");
-            fw.write("  *) echo 'Usage: agy-android {battery|network|clip-get|clip-set|notify|open|torch|vibrate|location|volume|tts|wakelock|toast|sensors|sensor|mic|brightness|photo}' ;;\n");
+            fw.write("  wifi-info) curl -sS -H \"$AUTH\" \"$BASE/api/wifi/info\"; echo ;;\n");
+            fw.write("  wifi-scan) curl -sS -H \"$AUTH\" \"$BASE/api/wifi/scan\"; echo ;;\n");
+            fw.write("  dialog) TYPE=\"${2:-confirm}\"; TITLE=\"${3:-Nexus Shell}\"; MSG=\"${4:-}\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"type\": sys.argv[1], \"title\": sys.argv[2], \"message\": sys.argv[3]}))' \"$TYPE\" \"$TITLE\" \"$MSG\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/dialog\"; echo ;;\n");
+            fw.write("  apps) Q=\"${2:-}\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"query\": sys.argv[1]}))' \"$Q\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/apps\"; echo ;;\n");
+            fw.write("  launch) PKG=\"${2:-}\"; PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({\"package_name\": sys.argv[1]}))' \"$PKG\"); curl -sS -X POST -H \"$AUTH\" -H 'Content-Type: application/json' -d \"$PAYLOAD\" \"$BASE/api/apps/launch\"; echo ;;\n");
+            fw.write("  *) echo 'Usage: agy-android {battery|network|clip-get|clip-set|notify|open|torch|vibrate|location|volume|tts|wakelock|toast|sensors|sensor|mic|brightness|photo|wifi-info|wifi-scan|dialog|apps|launch}' ;;\n");
             fw.write("esac\n");
         }
         try {

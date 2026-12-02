@@ -19,6 +19,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Run Pure-JVM Core Unit Tests (CI Gate)
+        run: |
+          mkdir -p build/test_classes
+          javac -source 11 -target 11 -Xlint:-options \
+            -d build/test_classes \
+            src/com/ahmed/agyhub/mobile/core/*.java \
+            tests/CoreUnitTests.java
+          java -cp build/test_classes CoreUnitTests
+
       - name: Install patchelf
         run: sudo apt-get update && sudo apt-get install -y patchelf
 
@@ -84,7 +93,7 @@ jobs:
           export EXTRA_LIBS_DIR="$PWD/build/extra_libs"
           ./build.sh
 
-      - name: Verify built APK
+      - name: Verify APK Signature & Contract Gate
         run: |
           BUILD_TOOLS=""
           for ver in 34 33 35; do
@@ -99,8 +108,7 @@ jobs:
           fi
           export PATH="$BUILD_TOOLS:$PATH"
           apksigner verify --verbose dist/Antigravity-MVP.apk
-          aapt2 dump badging dist/Antigravity-MVP.apk | head -n 35
-          unzip -l dist/Antigravity-MVP.apk | grep -E 'classes\.dex|lib/.*\.so|a11y_fix\.js|AndroidManifest\.xml|ic_launcher\.png'
+          python3 tests/verify_apk_contract.py dist/Antigravity-MVP.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -112,11 +120,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.5.0.apk
-          if gh release view v0.5.0 >/dev/null 2>&1; then
-            gh release upload v0.5.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.5.0.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.0.apk
+          if gh release view v0.6.0 >/dev/null 2>&1; then
+            gh release upload v0.6.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.0.apk --clobber
           else
-            gh release create v0.5.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.5.0.apk \
-              --title "Nexus Shell v0.5.0" \
-              --notes "Android Bridge Phase 2: sensors (list/read), mic_record, brightness, headless Camera2 photo capture (18 MCP tools total)"
+            gh release create v0.6.0 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.0.apk \
+              --title "Nexus Shell v0.6.0" \
+              --notes "Clean Architecture refactor (core/bridge/ui), Camera2 AE/AF warmup + JPEG_ORIENTATION + CAMERA_LOCK, LocalFileProvider content:// intents, API 30+ getCurrentLocation, Phase 3 MCP tools (wifi_info, wifi_scan, dialog, apps_list, app_launch -> 23 MCP tools), JVM unit tests + APK contract gate + in-app MCP self-diagnostics."
           fi

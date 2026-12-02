@@ -14,6 +14,9 @@ import android.os.Environment;
 import android.os.IBinder;
 import android.os.PowerManager;
 
+import com.ahmed.agyhub.mobile.bridge.AndroidBridgeServer;
+import com.ahmed.agyhub.mobile.core.HubOutputParser;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileWriter;
@@ -28,8 +31,6 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
 import java.util.TimeZone;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public class HubService extends Service {
 
@@ -54,11 +55,6 @@ public class HubService extends Service {
     private static final int PORT_START = 4410;
     private static final int PORT_END = 4430;
     private static final long MAX_LOG_BYTES = 512 * 1024;
-
-    private static final Pattern GOOGLE_AUTH_PATTERN =
-            Pattern.compile("https://accounts\\.google\\.com/[^\\s\"'<>)]+");
-    private static final Pattern HUB_TOKEN_URL_PATTERN =
-            Pattern.compile("http://(?:localhost|127\\.0\\.0\\.1):(\\d+)/#t=[a-fA-F0-9]+");
 
     public static volatile boolean running = false;
     public static volatile int activePort = -1;
@@ -369,25 +365,18 @@ public class HubService extends Service {
                         recentLines.addLast(line);
                     }
 
-                    Matcher tokenMatcher = HUB_TOKEN_URL_PATTERN.matcher(line);
-                    if (tokenMatcher.find()) {
-                        String rawUrl = tokenMatcher.group();
-                        String normalizedUrl = rawUrl.replace("http://localhost:", "http://127.0.0.1:");
-                        int detectedPort = expectedPort;
-                        try {
-                            detectedPort = Integer.parseInt(tokenMatcher.group(1));
-                        } catch (NumberFormatException ignored) {
-                        }
+                    HubOutputParser.HubUrlMatch urlMatch = HubOutputParser.parseHubTokenUrl(line);
+                    if (urlMatch != null) {
+                        int detectedPort = urlMatch.port > 0 ? urlMatch.port : expectedPort;
                         activePort = detectedPort;
-                        activeUrl = normalizedUrl;
+                        activeUrl = urlMatch.normalizedUrl;
                         running = true;
                         updateNotification(buildStatusSummary());
-                        sendReadyBroadcast(detectedPort, normalizedUrl, useDebian);
+                        sendReadyBroadcast(detectedPort, urlMatch.normalizedUrl, useDebian);
                     }
 
-                    Matcher authMatcher = GOOGLE_AUTH_PATTERN.matcher(line);
-                    if (authMatcher.find()) {
-                        String authUrl = authMatcher.group();
+                    String authUrl = HubOutputParser.parseGoogleAuthUrl(line);
+                    if (authUrl != null) {
                         sendAuthUrlBroadcast(authUrl);
                     }
                 }

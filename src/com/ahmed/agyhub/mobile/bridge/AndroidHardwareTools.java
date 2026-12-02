@@ -1,4 +1,4 @@
-package com.ahmed.agyhub.mobile;
+package com.ahmed.agyhub.mobile.bridge;
 
 import android.Manifest;
 import android.content.Context;
@@ -12,12 +12,16 @@ import android.location.LocationManager;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.speech.tts.TextToSpeech;
 import android.widget.Toast;
+
+import com.ahmed.agyhub.mobile.HubService;
+import com.ahmed.agyhub.mobile.core.BridgePolicy;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -31,10 +35,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Phase 1 hardware, audio, location, TTS, WakeLock, and Toast tools for AndroidBridgeServer.
- * Always returns unified JSON: {"ok": true, ...} or {"ok": false, "error": "..."}.
+ * Phase 1 hardware, audio, location, TTS, WakeLock, and Toast tools.
+ * Uses API 30+ LocationManager.getCurrentLocation and shares CAMERA_LOCK with Camera2 capture.
  */
 public final class AndroidHardwareTools {
+
+    public static final Object CAMERA_LOCK = new Object();
 
     private final Context ctx;
     private volatile TextToSpeech ttsEngine;
@@ -61,45 +67,47 @@ public final class AndroidHardwareTools {
 
     public JSONObject setTorch(JSONObject args) throws JSONException {
         if (!AndroidBridgeServer.isCapabilityEnabled(ctx, AndroidBridgeServer.PREF_HARDWARE)) {
-            return err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
+            return BridgeJson.err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
         }
         boolean enabled = args.optBoolean("enabled", true);
         CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
         if (cm == null) {
-            return err("CameraManager غير متاح على هذا الجهاز.");
+            return BridgeJson.err("CameraManager غير متاح على هذا الجهاز.");
         }
-        try {
-            String targetId = null;
-            for (String id : cm.getCameraIdList()) {
-                CameraCharacteristics chars = cm.getCameraCharacteristics(id);
-                Boolean hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-                if (Boolean.TRUE.equals(hasFlash)) {
-                    Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
-                    targetId = id;
-                    if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
-                        break;
+        synchronized (CAMERA_LOCK) {
+            try {
+                String targetId = null;
+                for (String id : cm.getCameraIdList()) {
+                    CameraCharacteristics chars = cm.getCameraCharacteristics(id);
+                    Boolean hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    if (Boolean.TRUE.equals(hasFlash)) {
+                        Integer facing = chars.get(CameraCharacteristics.LENS_FACING);
+                        targetId = id;
+                        if (facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                            break;
+                        }
                     }
                 }
+                if (targetId == null) {
+                    return BridgeJson.err("لا يوجد فلاش متاح على هذا الجهاز.");
+                }
+                cm.setTorchMode(targetId, enabled);
+                return BridgeJson.ok()
+                        .put("enabled", enabled)
+                        .put("camera_id", targetId);
+            } catch (Exception e) {
+                return BridgeJson.err("تعذر التحكم في الفلاش: " + e.getMessage());
             }
-            if (targetId == null) {
-                return err("لا يوجد فلاش متاح على هذا الجهاز.");
-            }
-            cm.setTorchMode(targetId, enabled);
-            return ok()
-                    .put("enabled", enabled)
-                    .put("camera_id", targetId);
-        } catch (Exception e) {
-            return err("تعذر التحكم في الفلاش: " + e.getMessage());
         }
     }
 
     public JSONObject vibrate(JSONObject args) throws JSONException {
         if (!AndroidBridgeServer.isCapabilityEnabled(ctx, AndroidBridgeServer.PREF_HARDWARE)) {
-            return err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
+            return BridgeJson.err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
         }
         Vibrator vibrator = (Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator == null || !vibrator.hasVibrator()) {
-            return err("محرك الاهتزاز غير متاح على هذا الجهاز.");
+            return BridgeJson.err("محرك الاهتزاز غير متاح على هذا الجهاز.");
         }
         try {
             JSONArray patternArr = args.optJSONArray("pattern");
@@ -107,47 +115,87 @@ public final class AndroidHardwareTools {
                 int len = Math.min(patternArr.length(), 32);
                 long[] timings = new long[len];
                 for (int i = 0; i < len; i++) {
-                    timings[i] = Math.max(0L, Math.min(10000L, patternArr.optLong(i, 100L)));
+                    timings[i] = BridgePolicy.clampLong(patternArr.optLong(i, 100L), 0L, 10000L);
                 }
                 vibrator.vibrate(VibrationEffect.createWaveform(timings, -1));
-                return ok().put("pattern_length", len);
+                return BridgeJson.ok().put("pattern_length", len);
             }
-            long duration = Math.max(10L, Math.min(10000L, args.optLong("duration_ms", 300L)));
+            long duration = BridgePolicy.clampLong(args.optLong("duration_ms", 300L), 10L, 10000L);
             vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE));
-            return ok().put("duration_ms", duration);
+            return BridgeJson.ok().put("duration_ms", duration);
         } catch (Exception e) {
-            return err("تعذر تشغيل الاهتزاز: " + e.getMessage());
+            return BridgeJson.err("تعذر تشغيل الاهتزاز: " + e.getMessage());
         }
     }
 
     public JSONObject getLocation(JSONObject args) throws JSONException {
         if (!AndroidBridgeServer.isCapabilityEnabled(ctx, AndroidBridgeServer.PREF_HARDWARE)) {
-            return err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
+            return BridgeJson.err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
         }
         boolean fineOk = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
         boolean coarseOk = ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
         if (!fineOk && !coarseOk) {
-            return permissionRequired(Manifest.permission.ACCESS_FINE_LOCATION);
+            return BridgeJson.permissionRequired(Manifest.permission.ACCESS_FINE_LOCATION);
         }
 
         LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null) {
-            return err("LocationManager غير متاح.");
+            return BridgeJson.err("LocationManager غير متاح.");
         }
 
         String requested = args.optString("provider", "auto").trim().toLowerCase(Locale.US);
-        long timeoutMs = Math.max(2000L, Math.min(30000L, args.optLong("timeout_ms", 10000L)));
+        long timeoutMs = BridgePolicy.clampLong(args.optLong("timeout_ms", 10000L), 2000L, 30000L);
         boolean allowCached = args.optBoolean("allow_cached", true);
 
         String provider = resolveProvider(lm, requested, fineOk);
         if (provider == null) {
-            return err("خدمات الموقع (GPS أو الشبكة) غير مفعّلة على الموبايل.");
+            return BridgeJson.err("خدمات الموقع (GPS أو الشبكة) غير مفعّلة على الموبايل.");
         }
 
+        Location loc = requestFreshLocation(lm, provider, timeoutMs);
+        boolean cached = false;
+        if (loc == null && allowCached) {
+            loc = findBestLastKnown(lm, fineOk);
+            cached = (loc != null);
+        }
+        if (loc == null) {
+            return BridgeJson.err("تعذر الحصول على الموقع خلال المهلة (" + timeoutMs + "ms). تأكد من تفعيل GPS.");
+        }
+
+        return BridgeJson.ok()
+                .put("latitude", loc.getLatitude())
+                .put("longitude", loc.getLongitude())
+                .put("accuracy_m", loc.getAccuracy())
+                .put("altitude_m", loc.getAltitude())
+                .put("provider", loc.getProvider())
+                .put("timestamp_ms", loc.getTime())
+                .put("cached", cached);
+    }
+
+    private Location requestFreshLocation(LocationManager lm, String provider, long timeoutMs) {
         AtomicReference<Location> freshLoc = new AtomicReference<>(null);
         CountDownLatch latch = new CountDownLatch(1);
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            CancellationSignal cancel = new CancellationSignal();
+            try {
+                lm.getCurrentLocation(provider, cancel, ctx.getMainExecutor(), location -> {
+                    freshLoc.set(location);
+                    latch.countDown();
+                });
+                if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                    cancel.cancel();
+                }
+            } catch (SecurityException | IllegalArgumentException ignored) {
+            } catch (InterruptedException e) {
+                cancel.cancel();
+                Thread.currentThread().interrupt();
+            }
+            return freshLoc.get();
+        }
+
         Handler mainHandler = new Handler(Looper.getMainLooper());
         LocationListener listener = new LocationListener() {
             @Override
@@ -165,10 +213,10 @@ public final class AndroidHardwareTools {
             @Override
             public void onProviderDisabled(String p) {}
         };
-
         try {
             mainHandler.post(() -> {
                 try {
+                    //noinspection deprecation
                     lm.requestSingleUpdate(provider, listener, Looper.getMainLooper());
                 } catch (SecurityException | IllegalArgumentException e) {
                     latch.countDown();
@@ -185,25 +233,7 @@ public final class AndroidHardwareTools {
                 }
             });
         }
-
-        Location loc = freshLoc.get();
-        boolean cached = false;
-        if (loc == null && allowCached) {
-            loc = findBestLastKnown(lm, fineOk);
-            cached = (loc != null);
-        }
-        if (loc == null) {
-            return err("تعذر الحصول على الموقع خلال المهلة (" + timeoutMs + "ms). تأكد من تفعيل GPS.");
-        }
-
-        return ok()
-                .put("latitude", loc.getLatitude())
-                .put("longitude", loc.getLongitude())
-                .put("accuracy_m", loc.getAccuracy())
-                .put("altitude_m", loc.getAltitude())
-                .put("provider", loc.getProvider())
-                .put("timestamp_ms", loc.getTime())
-                .put("cached", cached);
+        return freshLoc.get();
     }
 
     private String resolveProvider(LocationManager lm, String requested, boolean fineOk) {
@@ -241,11 +271,11 @@ public final class AndroidHardwareTools {
 
     public JSONObject handleVolume(JSONObject args) throws JSONException {
         if (!AndroidBridgeServer.isCapabilityEnabled(ctx, AndroidBridgeServer.PREF_HARDWARE)) {
-            return err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
+            return BridgeJson.err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
         }
         AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
         if (am == null) {
-            return err("AudioManager غير متاح.");
+            return BridgeJson.err("AudioManager غير متاح.");
         }
         String streamName = args.optString("stream", "all").trim().toLowerCase(Locale.US);
         boolean hasSet = args.has("level") || args.has("percent");
@@ -256,34 +286,32 @@ public final class AndroidHardwareTools {
             streams.put("ring", readStreamInfo(am, AudioManager.STREAM_RING));
             streams.put("alarm", readStreamInfo(am, AudioManager.STREAM_ALARM));
             streams.put("notification", readStreamInfo(am, AudioManager.STREAM_NOTIFICATION));
-            return ok().put("streams", streams);
+            return BridgeJson.ok().put("streams", streams);
         }
 
-        if ("all".equals(streamName)) {
-            streamName = "media";
-        }
+        if ("all".equals(streamName)) streamName = "media";
         int streamType = mapStream(streamName);
         if (streamType < 0) {
-            return err("نوع الصوت غير معروف. القيم المدعومة: media, ring, alarm, notification, all");
+            return BridgeJson.err("نوع الصوت غير معروف. القيم المدعومة: media, ring, alarm, notification, all");
         }
 
         if (hasSet) {
             int max = am.getStreamMaxVolume(streamType);
             int target;
             if (args.has("percent")) {
-                int pct = Math.max(0, Math.min(100, args.optInt("percent", 50)));
+                int pct = BridgePolicy.clampInt(args.optInt("percent", 50), 0, 100);
                 target = Math.round((pct / 100f) * max);
             } else {
-                target = Math.max(0, Math.min(max, args.optInt("level", max / 2)));
+                target = BridgePolicy.clampInt(args.optInt("level", max / 2), 0, max);
             }
             try {
                 am.setStreamVolume(streamType, target, 0);
             } catch (SecurityException e) {
-                return err("تعذر تغيير مستوى الصوت بسبب وضع عدم الإزعاج (Do Not Disturb): " + e.getMessage());
+                return BridgeJson.err("تعذر تغيير مستوى الصوت بسبب وضع عدم الإزعاج (Do Not Disturb): " + e.getMessage());
             }
         }
 
-        return ok()
+        return BridgeJson.ok()
                 .put("stream", streamName)
                 .put("volume", readStreamInfo(am, streamType));
     }
@@ -292,10 +320,7 @@ public final class AndroidHardwareTools {
         int cur = am.getStreamVolume(streamType);
         int max = am.getStreamMaxVolume(streamType);
         int pct = max > 0 ? Math.round((cur * 100f) / max) : 0;
-        return new JSONObject()
-                .put("level", cur)
-                .put("max", max)
-                .put("percent", pct);
+        return new JSONObject().put("level", cur).put("max", max).put("percent", pct);
     }
 
     private int mapStream(String name) {
@@ -316,19 +341,19 @@ public final class AndroidHardwareTools {
 
     public JSONObject speakTts(JSONObject args) throws JSONException {
         if (!AndroidBridgeServer.isCapabilityEnabled(ctx, AndroidBridgeServer.PREF_HARDWARE)) {
-            return err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
+            return BridgeJson.err("أدوات الهاردوير والصوت معطّلة من إعدادات جسر أندرويد.");
         }
         String text = args.optString("text", "").trim();
         if (text.isEmpty()) {
-            return err("يجب تمرير النص المطلوب نطقه في الحقل text.");
+            return BridgeJson.err("يجب تمرير النص المطلوب نطقه في الحقل text.");
         }
         if (!ensureTtsInitialized()) {
-            return err("تعذر تهيئة محرك النطق الصوتي TextToSpeech على هذا الجهاز.");
+            return BridgeJson.err("تعذر تهيئة محرك النطق الصوتي TextToSpeech على هذا الجهاز.");
         }
 
         String lang = args.optString("lang", "auto").trim();
         if (lang.isEmpty() || "auto".equalsIgnoreCase(lang)) {
-            lang = containsArabic(text) ? "ar" : "en";
+            lang = BridgePolicy.containsArabic(text) ? "ar" : "en";
         }
         Locale locale = Locale.forLanguageTag(lang.replace('_', '-'));
         float rate = (float) Math.max(0.5, Math.min(2.0, args.optDouble("rate", 1.0)));
@@ -338,17 +363,17 @@ public final class AndroidHardwareTools {
 
         synchronized (ttsLock) {
             if (ttsEngine == null || !ttsReady) {
-                return err("محرك النطق الصوتي غير جاهز.");
+                return BridgeJson.err("محرك النطق الصوتي غير جاهز.");
             }
             ttsEngine.setLanguage(locale);
             ttsEngine.setSpeechRate(rate);
             ttsEngine.setPitch(pitch);
             int res = ttsEngine.speak(text, queueMode, null, UUID.randomUUID().toString());
             if (res != TextToSpeech.SUCCESS) {
-                return err("فشل بدء النطق الصوتي (كود: " + res + ").");
+                return BridgeJson.err("فشل بدء النطق الصوتي (كود: " + res + ").");
             }
         }
-        return ok()
+        return BridgeJson.ok()
                 .put("spoken", true)
                 .put("lang", lang)
                 .put("length", text.length());
@@ -376,14 +401,6 @@ public final class AndroidHardwareTools {
         }
     }
 
-    private static boolean containsArabic(String s) {
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (c >= 0x0600 && c <= 0x06FF) return true;
-        }
-        return false;
-    }
-
     public JSONObject handleWakeLock(JSONObject args) throws JSONException {
         if (args.has("enabled")) {
             boolean enabled = args.optBoolean("enabled", true);
@@ -396,11 +413,11 @@ public final class AndroidHardwareTools {
             } else {
                 ctx.startService(i);
             }
-            return ok()
+            return BridgeJson.ok()
                     .put("requested", enabled)
                     .put("wakelock_preferred", enabled);
         }
-        return ok()
+        return BridgeJson.ok()
                 .put("wakelock_active", HubService.wakeLockActive)
                 .put("wakelock_preferred", HubService.isWakeLockPreferred(ctx));
     }
@@ -408,29 +425,66 @@ public final class AndroidHardwareTools {
     public JSONObject showToast(JSONObject args) throws JSONException {
         String message = args.optString("message", "").trim();
         if (message.isEmpty()) {
-            return err("يجب تمرير نص الرسالة في الحقل message.");
+            return BridgeJson.err("يجب تمرير نص الرسالة في الحقل message.");
         }
         int dur = args.optBoolean("long_duration", false) ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT;
         new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(ctx, message, dur).show());
-        return ok().put("shown", true).put("message", message);
+        return BridgeJson.ok().put("shown", true).put("message", message);
     }
 
-    private static JSONObject ok() throws JSONException {
-        return new JSONObject().put("ok", true);
-    }
+    public void appendSchemas(JSONArray tools) throws JSONException {
+        JSONObject torchProps = new JSONObject();
+        torchProps.put("enabled", new JSONObject().put("type", "boolean").put("description", "true to turn flashlight ON, false to turn OFF"));
+        tools.put(BridgeJson.makeToolSchema("android_torch",
+                "Turn the Android camera flashlight (torch) on or off.",
+                torchProps, new JSONArray().put("enabled")));
 
-    private static JSONObject err(String message) throws JSONException {
-        return new JSONObject()
-                .put("_isError", true)
-                .put("ok", false)
-                .put("error", message);
-    }
+        JSONObject vibProps = new JSONObject();
+        vibProps.put("duration_ms", new JSONObject().put("type", "integer").put("description", "Vibration duration in ms (10..10000, default 300)"));
+        vibProps.put("pattern", new JSONObject().put("type", "array")
+                .put("items", new JSONObject().put("type", "integer"))
+                .put("description", "Optional vibration timing pattern in ms"));
+        tools.put(BridgeJson.makeToolSchema("android_vibrate",
+                "Vibrate the Android device for a duration or custom timing pattern.",
+                vibProps, new JSONArray()));
 
-    private static JSONObject permissionRequired(String permission) throws JSONException {
-        return new JSONObject()
-                .put("_isError", true)
-                .put("ok", false)
-                .put("error", "permission_required")
-                .put("permission", permission);
+        JSONObject locProps = new JSONObject();
+        locProps.put("provider", new JSONObject().put("type", "string").put("description", "auto (default), gps, or network"));
+        locProps.put("timeout_ms", new JSONObject().put("type", "integer").put("description", "Timeout in ms (2000..30000, default 10000)"));
+        locProps.put("allow_cached", new JSONObject().put("type", "boolean").put("description", "Fall back to last known location (default true)"));
+        tools.put(BridgeJson.makeToolSchema("android_location",
+                "Get current GPS/network location (latitude, longitude, accuracy, altitude).",
+                locProps, new JSONArray()));
+
+        JSONObject volProps = new JSONObject();
+        volProps.put("stream", new JSONObject().put("type", "string").put("description", "all, media, ring, alarm, or notification"));
+        volProps.put("level", new JSONObject().put("type", "integer").put("description", "Optional raw volume level (0..max)"));
+        volProps.put("percent", new JSONObject().put("type", "integer").put("description", "Optional volume percentage (0..100)"));
+        tools.put(BridgeJson.makeToolSchema("android_volume",
+                "Read or set Android audio stream volume (media, ring, alarm, notification).",
+                volProps, new JSONArray()));
+
+        JSONObject ttsProps = new JSONObject();
+        ttsProps.put("text", new JSONObject().put("type", "string").put("description", "Text to speak aloud via Android TextToSpeech"));
+        ttsProps.put("lang", new JSONObject().put("type", "string").put("description", "auto (default), ar, en, ar-EG, en-US"));
+        ttsProps.put("rate", new JSONObject().put("type", "number").put("description", "Speech rate 0.5..2.0 (default 1.0)"));
+        ttsProps.put("pitch", new JSONObject().put("type", "number").put("description", "Speech pitch 0.5..2.0 (default 1.0)"));
+        ttsProps.put("queue", new JSONObject().put("type", "string").put("description", "flush (default) or add"));
+        tools.put(BridgeJson.makeToolSchema("android_tts_speak",
+                "Speak Arabic or English text aloud using Android TextToSpeech.",
+                ttsProps, new JSONArray().put("text")));
+
+        JSONObject wlProps = new JSONObject();
+        wlProps.put("enabled", new JSONObject().put("type", "boolean").put("description", "Optional true/false; omit to read current state"));
+        tools.put(BridgeJson.makeToolSchema("android_wakelock",
+                "Enable, disable, or inspect the Android PARTIAL_WAKE_LOCK state.",
+                wlProps, new JSONArray()));
+
+        JSONObject toastProps = new JSONObject();
+        toastProps.put("message", new JSONObject().put("type", "string").put("description", "Short Toast message"));
+        toastProps.put("long_duration", new JSONObject().put("type", "boolean").put("description", "Use LENGTH_LONG (default false)"));
+        tools.put(BridgeJson.makeToolSchema("android_toast",
+                "Display a quick Android Toast popup message on screen.",
+                toastProps, new JSONArray().put("message")));
     }
 }
