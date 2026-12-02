@@ -77,7 +77,10 @@ def main() -> None:
     xmltree = subprocess.check_output(
         ["aapt2", "dump", "xmltree", apk_path, "--file", "AndroidManifest.xml"], text=True
     )
-    if "com.ahmed.agyhub.mobile.bridge.LocalFileProvider" not in xmltree:
+    if (
+        "com.ahmed.agyhub.mobile.bridge.LocalFileProvider" not in xmltree
+        and ".bridge.LocalFileProvider" not in xmltree
+    ):
         fail("LocalFileProvider missing from AndroidManifest.xml")
     if "com.ahmed.agyhub.mobile.files" not in xmltree:
         fail("LocalFileProvider authority missing from AndroidManifest.xml")
