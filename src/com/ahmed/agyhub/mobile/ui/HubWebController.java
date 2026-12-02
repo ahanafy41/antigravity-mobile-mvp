@@ -96,6 +96,10 @@ public final class HubWebController {
         statusBar.addView(hubStatusText);
 
         Button reloadBtn = UiTheme.makeCompactButton(activity, "تحديث", "تحديث صفحة أنتي جرافيتي", UiTheme.BTN);
+        statusBar.addView(reloadBtn);
+        pane.addView(statusBar);
+
+        webView = new WebView(activity);
         reloadBtn.setOnClickListener(v -> {
             if (loadedUrl != null) {
                 webView.reload();
@@ -107,10 +111,6 @@ public final class HubWebController {
                 updateStatus("جاري إعادة تشغيل الخادم...");
             }
         });
-        statusBar.addView(reloadBtn);
-        pane.addView(statusBar);
-
-        webView = new WebView(activity);
         webView.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         webView.setBackgroundColor(UiTheme.BG);
