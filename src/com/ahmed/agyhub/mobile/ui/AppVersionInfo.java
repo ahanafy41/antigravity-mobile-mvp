@@ -38,7 +38,7 @@ public final class AppVersionInfo {
     }
 
     public static String formatSummaryLine(Context ctx) {
-        return "Nexus Shell v" + getAppVersion(ctx)
+        return "Antigravity v" + getAppVersion(ctx)
                 + " | Antigravity CLI v" + getAntigravityCliVersion(ctx);
     }
 }

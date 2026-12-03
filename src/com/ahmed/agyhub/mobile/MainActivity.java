@@ -152,10 +152,24 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         setupPane.setVisibility(View.GONE);
         root.addView(setupPane);
 
+        FrameLayout content = new FrameLayout(this);
+        content.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        mainContentFrame = content;
+
+        hubController = new HubWebController(this, this);
+        terminalController = new TerminalController(this);
+        settingsController = new SettingsController(this, this);
+
+        content.addView(hubController.getView());
+        content.addView(terminalController.getView());
+        content.addView(settingsController.getView());
+        root.addView(content);
+
         LinearLayout bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackgroundColor(UiTheme.SURFACE);
-        bar.setPadding(UiTheme.dp(this, 4), UiTheme.dp(this, 4), UiTheme.dp(this, 4), UiTheme.dp(this, 4));
+        bar.setPadding(UiTheme.dp(this, 4), UiTheme.dp(this, 6), UiTheme.dp(this, 4), UiTheme.dp(this, 6));
         tabBar = bar;
 
         tabHubBtn = UiTheme.makeTabButton(this, "أنتي جرافيتي", "تبويب واجهة أنتي جرافيتي الرئيسية");
@@ -174,20 +188,6 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         bar.addView(tabSettingsBtn);
         root.addView(bar);
 
-        FrameLayout content = new FrameLayout(this);
-        content.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        mainContentFrame = content;
-
-        hubController = new HubWebController(this, this);
-        terminalController = new TerminalController(this);
-        settingsController = new SettingsController(this, this);
-
-        content.addView(hubController.getView());
-        content.addView(terminalController.getView());
-        content.addView(settingsController.getView());
-        root.addView(content);
-
         setContentView(root);
         selectTab(0);
     }
@@ -204,7 +204,7 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
         pane.setPadding(UiTheme.dp(this, 20), UiTheme.dp(this, 24), UiTheme.dp(this, 20), UiTheme.dp(this, 24));
 
         TextView title = new TextView(this);
-        title.setText("التجهيز السريع لـ Nexus Shell");
+        title.setText("التجهيز السريع لـ Antigravity");
         title.setTextColor(UiTheme.ACCENT);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         title.setTypeface(Typeface.DEFAULT_BOLD);

@@ -57,13 +57,15 @@ public final class SettingsController {
     private static final int SCREEN_REMOTE = 3;
     private static final int SCREEN_PERMS = 4;
     private static final int SCREEN_SERVER = 5;
+    private static final int SCREEN_PLUGINS = 6;
 
     private final Activity activity;
     private final Host host;
     private final View rootView;
-    private final View[] screens = new View[6];
+    private final View[] screens = new View[7];
     private int currentScreen = SCREEN_MENU;
     private volatile boolean envTaskBusy = false;
+    private PluginsScreenController pluginsScreenController;
 
     private TextView envLiveStatusText;
     private TextView envSummaryText;
@@ -122,6 +124,23 @@ public final class SettingsController {
         screens[SCREEN_REMOTE] = buildRemoteScreen();
         screens[SCREEN_PERMS] = buildPermsScreen();
         screens[SCREEN_SERVER] = buildServerScreen();
+        pluginsScreenController = new PluginsScreenController(activity, new PluginsScreenController.Host() {
+            @Override
+            public void onLiveStatus(String message) {
+                setLiveStatus(message);
+            }
+
+            @Override
+            public void onBackToSettingsMenu() {
+                showScreen(SCREEN_MENU);
+            }
+
+            @Override
+            public void onRestartHubRequested() {
+                host.onRestartHub(true);
+            }
+        });
+        screens[SCREEN_PLUGINS] = pluginsScreenController.getView();
 
         for (View s : screens) stack.addView(s);
         wrapper.addView(stack);
@@ -197,9 +216,16 @@ public final class SettingsController {
         b4.setOnClickListener(v -> showScreen(SCREEN_PERMS));
         col.addView(b4);
 
-        Button b5 = UiTheme.makeMenuCategoryButton(activity, "5. التحكم في الخادم والسجلات (hub.log)");
+        Button b5 = UiTheme.makeMenuCategoryButton(activity, "5. التحكم في الخادم والسجلات والتحديث (OTA)");
         b5.setOnClickListener(v -> showScreen(SCREEN_SERVER));
         col.addView(b5);
+
+        Button b6 = UiTheme.makeMenuCategoryButton(activity, "6. متجر إضافات أندرويد (17 إضافة ARM64)");
+        b6.setOnClickListener(v -> {
+            pluginsScreenController.refreshList();
+            showScreen(SCREEN_PLUGINS);
+        });
+        col.addView(b6);
 
         scroll.addView(col);
         return scroll;

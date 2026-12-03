@@ -108,7 +108,10 @@ public final class AppUpdateChecker {
                 }
             }
 
-            boolean isPreferred = name.toLowerCase(Locale.US).startsWith("nexusshell");
+            String low = name.toLowerCase(Locale.US);
+            boolean isPreferred = low.startsWith("antigravity-v")
+                    || low.startsWith("antigravity-mvp")
+                    || low.startsWith("nexusshell");
             if (bestName == null || isPreferred) {
                 bestName = name;
                 bestBrowserUrl = browserUrl;

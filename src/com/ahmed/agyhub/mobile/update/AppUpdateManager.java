@@ -190,7 +190,7 @@ public final class AppUpdateManager {
                 + "\n\nسيتم التثبيت فوق النسخة الحالية بدون مسح Debian أو حسابك.";
 
         new AlertDialog.Builder(activity)
-                .setTitle("تحديث جديد متاح: Nexus Shell v" + info.version)
+                .setTitle("تحديث جديد متاح: Antigravity v" + info.version)
                 .setMessage(msg)
                 .setPositiveButton("تحديث وتثبيت الآن", (d, w) -> startDownloadAndInstall(activity, info, cb))
                 .setNegativeButton("لاحقاً", null)
@@ -201,7 +201,7 @@ public final class AppUpdateManager {
                                                 StatusCallback cb) {
         if (downloadInFlight) return;
         downloadInFlight = true;
-        if (cb != null) cb.onStatus("جاري بدء تحميل Nexus Shell v" + info.version + "...");
+        if (cb != null) cb.onStatus("جاري بدء تحميل Antigravity v" + info.version + "...");
 
         new Thread(() -> {
             try {
@@ -213,7 +213,7 @@ public final class AppUpdateManager {
                         old.delete();
                     }
                 }
-                File dest = new File(updatesDir, "NexusShell-v" + info.version + ".apk");
+                File dest = new File(updatesDir, "Antigravity-v" + info.version + ".apk");
                 String token = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .getString(PREF_GH_TOKEN, "");
 

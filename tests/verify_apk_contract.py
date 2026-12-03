@@ -16,6 +16,7 @@ REQUIRED_ENTRIES = [
     "resources.arsc",
     "assets/a11y_fix.js",
     "assets/antigravity_version.txt",
+    "assets/plugins_catalog.json",
     "lib/arm64-v8a/libantigravity.so",
     "lib/arm64-v8a/libproot.so",
     "lib/arm64-v8a/libproot_loader.so",

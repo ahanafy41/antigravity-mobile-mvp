@@ -1,0 +1,158 @@
+{
+  "attribution": "Yhoanes/antigravity-android-plugins (Non-Commercial Attribution)",
+  "plugins": [
+    {
+      "id": "agy-office-studio",
+      "displayName": "AGY Office Studio (Word/Excel/PPT/PDF)",
+      "version": "1.0.0",
+      "description": "12 أداة Rust لإنشاء وتعديل ملفات Word و Excel و PowerPoint و PDF أوفلاين",
+      "assetName": "agy-office-studio.zip",
+      "sizeBytes": 531186,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/agy-office-studio.zip"
+    },
+    {
+      "id": "agy-video-studio",
+      "displayName": "AGY Video Studio 3D",
+      "version": "2.1.3",
+      "description": "استوديو مونتاج الفيديو بالمعالج الرسومي FFmpeg و TTS و Blender",
+      "assetName": "agy-video-studio.zip",
+      "sizeBytes": 592107,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/agy-video-studio.zip"
+    },
+    {
+      "id": "peakcut",
+      "displayName": "PeakCut Pro (Live & AI Clipper)",
+      "version": "1.0.0",
+      "description": "قص الفيديوهات والبث المباشر بالذكاء الاصطناعي",
+      "assetName": "peakcut.zip",
+      "sizeBytes": 1199132,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/peakcut.zip"
+    },
+    {
+      "id": "agy-remotion",
+      "displayName": "Remotion Studio Android",
+      "version": "1.0.0",
+      "description": "صناعة فيديوهات برمجية عبر Remotion و Chromium",
+      "assetName": "agy-remotion.zip",
+      "sizeBytes": 321263,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/agy-remotion.zip"
+    },
+    {
+      "id": "craft-anything",
+      "displayName": "Craft Anything + Ghidra",
+      "version": "0.4.0",
+      "description": "300+ أداة هندسة عكسية وتحليل ملفات تنفيذية مع Ghidra",
+      "assetName": "craft-anything.zip",
+      "sizeBytes": 14705008,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/craft-anything.zip"
+    },
+    {
+      "id": "github",
+      "displayName": "GitHub MCP (91 Tools)",
+      "version": "2.1.1-android",
+      "description": "91 أداة لإدارة المستودعات والـ PRs و GitHub Actions",
+      "assetName": "github.zip",
+      "sizeBytes": 8404307,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/github.zip"
+    },
+    {
+      "id": "chrome-devtools-plugin",
+      "displayName": "Chrome DevTools MCP",
+      "version": "1.10.4-android",
+      "description": "أتمتة وفحص المتصفح والصفحات عبر Chromium",
+      "assetName": "chrome-devtools-plugin.zip",
+      "sizeBytes": 27124,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/chrome-devtools-plugin.zip"
+    },
+    {
+      "id": "android-cli-plugin",
+      "displayName": "Android CLI (Shizuku)",
+      "version": "1.0.0-android",
+      "description": "أدوات فحص الشاشة وتثبيت التطبيقات عبر Shizuku",
+      "assetName": "android-cli-plugin.zip",
+      "sizeBytes": 57108,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/android-cli-plugin.zip"
+    },
+    {
+      "id": "agy-adb-bridge",
+      "displayName": "AGY ADB Bridge",
+      "version": "1.0.0",
+      "description": "جسر ADB لاسلكي محلي بدون Shizuku",
+      "assetName": "agy-adb-bridge.zip",
+      "sizeBytes": 377137,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/agy-adb-bridge.zip"
+    },
+    {
+      "id": "agy-device-hub",
+      "displayName": "AGY Device Hub",
+      "version": "1.0.0",
+      "description": "ربط وإدارة الأجهزة والكمبيوتر والـ USB OTG",
+      "assetName": "agy-device-hub.zip",
+      "sizeBytes": 517403,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/agy-device-hub.zip"
+    },
+    {
+      "id": "game-studio",
+      "displayName": "Game Studio 2D/3D (Godot)",
+      "version": "1.0.0",
+      "description": "بناء ألعاب 2D/3D وتصدير APK عبر Godot",
+      "assetName": "game-studio.zip",
+      "sizeBytes": 1065957,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/game-studio.zip"
+    },
+    {
+      "id": "unity-android",
+      "displayName": "Unity Studio Android",
+      "version": "1.0.0",
+      "description": "أدوات إدارة مشاريع وبناء Unity",
+      "assetName": "unity-android.zip",
+      "sizeBytes": 450777,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/unity-android.zip"
+    },
+    {
+      "id": "cli-anything",
+      "displayName": "CLI-Anything Hub",
+      "version": "1.0.0",
+      "description": "تشغيل واكتشاف أكثر من 100 أداة سطر أوامر للوكلاء",
+      "assetName": "cli-anything.zip",
+      "sizeBytes": 542885,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/cli-anything.zip"
+    },
+    {
+      "id": "artex-audit",
+      "displayName": "ARTEX Security Audit",
+      "version": "1.0.0",
+      "description": "فحص أمان الكود والتدقيق الأمني المتقدم",
+      "assetName": "artex-audit.zip",
+      "sizeBytes": 328416,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/artex-audit.zip"
+    },
+    {
+      "id": "artex-recon",
+      "displayName": "ARTEX API Recon",
+      "version": "1.0.0",
+      "description": "فحص واجهات API واستكشاف نقاط النهاية",
+      "assetName": "artex-recon.zip",
+      "sizeBytes": 277055,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/artex-recon.zip"
+    },
+    {
+      "id": "artex-defense",
+      "displayName": "ARTEX Blue-Team Defense",
+      "version": "1.0.0",
+      "description": "قواعد Sigma وتحليل الدفاعات الأمنية",
+      "assetName": "artex-defense.zip",
+      "sizeBytes": 269578,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/artex-defense.zip"
+    },
+    {
+      "id": "science",
+      "displayName": "Scientific Research Suite",
+      "version": "1.0.0",
+      "description": "أدوات البحث العلمي والأوراق الأكاديمية",
+      "assetName": "science.zip",
+      "sizeBytes": 2974593,
+      "downloadUrl": "https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/science.zip"
+    }
+  ]
+}

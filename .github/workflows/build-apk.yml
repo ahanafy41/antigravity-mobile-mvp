@@ -142,11 +142,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           AGY_VER="$(cat assets/antigravity_version.txt | tr -d '[:space:]')"
-          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.4.apk
-          if gh release view v0.6.4 >/dev/null 2>&1; then
-            gh release upload v0.6.4 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.4.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.7.0.apk
+          if gh release view v0.7.0 >/dev/null 2>&1; then
+            gh release upload v0.7.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.0.apk --clobber
           else
-            gh release create v0.6.4 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.4.apk \
-              --title "Nexus Shell v0.6.4" \
-              --notes "Displays Nexus Shell app version + Antigravity CLI version (v${AGY_VER}) directly inside Settings and updates automatically whenever CI pulls a newer CLI from Google."
+            gh release create v0.7.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.0.apk \
+              --title "Antigravity v0.7.0" \
+              --notes "Public release! Rebranded back to Antigravity, moved navigation tabs to the bottom for easy reach, and added the 17-plugin ARM64 Android Marketplace (Antigravity CLI v${AGY_VER})."
           fi

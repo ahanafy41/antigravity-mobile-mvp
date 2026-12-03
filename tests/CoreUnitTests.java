@@ -1,10 +1,12 @@
 import com.ahmed.agyhub.mobile.core.AppUpdateChecker;
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
+import com.ahmed.agyhub.mobile.core.PluginCatalogParser;
 import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
 import com.ahmed.agyhub.mobile.core.TarPathUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -21,6 +23,7 @@ public final class CoreUnitTests {
         testTarPathUtils();
         testSetupProgressFormatter();
         testAppUpdateChecker();
+        testPluginCatalogParser();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
 
@@ -154,6 +157,18 @@ public final class CoreUnitTests {
         check("NexusShell-v0.6.2.apk".equals(info.apkName), "preferred NexusShell APK selected");
         check(info.apkSizeBytes == 63900000L, "asset size parsed");
         check("Line 1\nLine 2".equals(info.releaseNotes), "release notes unescaped");
+    }
+
+    private static void testPluginCatalogParser() {
+        String catalogJson = "{\"attribution\":\"Yhoanes\",\"plugins\":["
+                + "{\"id\":\"agy-office-studio\",\"displayName\":\"AGY Office Studio\",\"version\":\"1.0.0\",\"description\":\"Word & Excel\",\"sizeBytes\":531186,\"downloadUrl\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/agy-office-studio.zip\"},"
+                + "{\"id\":\"github\",\"displayName\":\"GitHub MCP\",\"version\":\"2.1.1-android\",\"description\":\"91 tools\",\"sizeBytes\":8404307,\"downloadUrl\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/android-plugins/github.zip\"}"
+                + "]}";
+        List<PluginCatalogParser.PluginEntry> list = PluginCatalogParser.parseCatalog(catalogJson);
+        check(list.size() == 2, "parsed 2 plugins");
+        check("agy-office-studio".equals(list.get(0).id), "plugin 0 id");
+        check(list.get(0).sizeBytes == 531186L, "plugin 0 size");
+        check("github".equals(list.get(1).id), "plugin 1 id");
     }
 
     private static void check(boolean condition, String label) {

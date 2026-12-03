@@ -118,6 +118,18 @@ public final class McpConfigManager {
         }
     }
 
+    public static synchronized void upsertRawServer(Context ctx, String name, JSONObject serverObj)
+            throws IOException, JSONException {
+        JSONObject root = readRoot(ctx);
+        JSONObject servers = root.optJSONObject("mcpServers");
+        if (servers == null) {
+            servers = new JSONObject();
+            root.put("mcpServers", servers);
+        }
+        servers.put(name, serverObj);
+        writeRoot(ctx, root);
+    }
+
     public static synchronized List<McpEntry> listServers(Context ctx) {
         List<McpEntry> list = new ArrayList<>();
         try {
