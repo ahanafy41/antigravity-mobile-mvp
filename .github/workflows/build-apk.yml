@@ -120,11 +120,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.1.apk
-          if gh release view v0.6.1 >/dev/null 2>&1; then
-            gh release upload v0.6.1 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.1.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.2.apk
+          if gh release view v0.6.2 >/dev/null 2>&1; then
+            gh release upload v0.6.2 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.2.apk --clobber
           else
-            gh release create v0.6.1 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.1.apk \
-              --title "Nexus Shell v0.6.1" \
-              --notes "Fast ~1-min first-run Debian 13 essential setup, calm screen-reader progress bar + waiting guide, and on-demand optional packs (Node.js, Media/FFmpeg/yt-dlp, Build/SQLite) in Settings."
+            gh release create v0.6.2 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.2.apk \
+              --title "Nexus Shell v0.6.2" \
+              --notes "Self-contained In-App OTA Auto-Updater (update/ package: AppUpdateManager + UpdateApkProvider + pure-Java AppUpdateChecker) with optional private-repo GitHub token support and JVM/APK contract tests."
           fi

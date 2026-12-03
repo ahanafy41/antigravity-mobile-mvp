@@ -22,6 +22,7 @@ import android.widget.TextView;
 import com.ahmed.agyhub.mobile.HubService;
 import com.ahmed.agyhub.mobile.LinuxEnv;
 import com.ahmed.agyhub.mobile.bridge.AndroidBridgeServer;
+import com.ahmed.agyhub.mobile.update.AppUpdateManager;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -89,6 +90,8 @@ public final class SettingsController {
     private Button writeSettingsPermBtn;
     private Button storagePermBtn;
     private Button batteryPermBtn;
+    private Button autoUpdateToggleBtn;
+    private Button updateTokenBtn;
 
     public SettingsController(Activity activity, Host host) {
         this.activity = activity;
@@ -452,6 +455,33 @@ public final class SettingsController {
         });
         col.addView(logBtn);
 
+        col.addView(UiTheme.makeSectionHeading(activity, "تحديثات Nexus Shell التلقائية (OTA)"));
+
+        Button checkUpdateBtn = UiTheme.makeFullWidthButton(activity,
+                "التحقق من تحديث التطبيق الآن (v" + AppUpdateManager.getCurrentVersionName(activity) + ")",
+                UiTheme.PRIMARY);
+        checkUpdateBtn.setOnClickListener(v -> AppUpdateManager.checkForUpdates(activity, true, msg -> {
+            setLiveStatus(msg);
+            activity.runOnUiThread(() -> serverLogText.setText(msg));
+        }));
+        col.addView(checkUpdateBtn);
+
+        autoUpdateToggleBtn = UiTheme.makeFullWidthButton(activity, "الفحص التلقائي عند الفتح", UiTheme.BTN);
+        autoUpdateToggleBtn.setOnClickListener(v -> {
+            boolean next = !AppUpdateManager.isAutoCheckEnabled(activity);
+            AppUpdateManager.setAutoCheckEnabled(activity, next);
+            setLiveStatus("الفحص التلقائي للتحديثات: " + (next ? "مفعّل" : "معطّل"));
+            refreshState();
+        });
+        col.addView(autoUpdateToggleBtn);
+
+        updateTokenBtn = UiTheme.makeFullWidthButton(activity, "توكن GitHub للتحديث (للمستودع الخاص)", UiTheme.BTN);
+        updateTokenBtn.setOnClickListener(v -> AppUpdateManager.showTokenConfigDialog(activity, msg -> {
+            setLiveStatus(msg);
+            refreshState();
+        }));
+        col.addView(updateTokenBtn);
+
         serverLogText = UiTheme.makeOutputBox(activity, "اضغط تحديث السجل لعرض آخر مخرجات الخادم.");
         col.addView(serverLogText);
         scroll.addView(col);
@@ -516,6 +546,11 @@ public final class SettingsController {
             boolean batteryOk = pm != null && pm.isIgnoringBatteryOptimizations(activity.getPackageName());
             batteryPermBtn.setText("استثناء تحسين البطارية: "
                     + (batteryOk ? "مفعّل" : "غير مفعّل (اضغط للتفعيل)"));
+
+            autoUpdateToggleBtn.setText("الفحص التلقائي للتحديثات عند الفتح: "
+                    + (AppUpdateManager.isAutoCheckEnabled(activity) ? "مفعّل" : "معطّل"));
+            updateTokenBtn.setText("توكن GitHub للتحديث: "
+                    + (AppUpdateManager.hasGitHubToken(activity) ? "محفوظ (اضغط للتعديل)" : "غير محفوظ (للمستودع الخاص)"));
         });
     }
 

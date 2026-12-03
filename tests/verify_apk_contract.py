@@ -32,6 +32,7 @@ REQUIRED_PERMISSIONS = [
     "android.permission.ACCESS_WIFI_STATE",
     "android.permission.CHANGE_WIFI_STATE",
     "android.permission.QUERY_ALL_PACKAGES",
+    "android.permission.REQUEST_INSTALL_PACKAGES",
     "android.permission.MANAGE_EXTERNAL_STORAGE",
     "android.permission.WRITE_SETTINGS",
 ]
@@ -67,8 +68,8 @@ def main() -> None:
     badging = subprocess.check_output(["aapt2", "dump", "badging", apk_path], text=True)
     if "name='com.ahmed.agyhub.mobile'" not in badging:
         fail("Package ID mismatch (must stay com.ahmed.agyhub.mobile)")
-    if "versionCode='11'" not in badging or "versionName='0.6.1'" not in badging:
-        fail("Version mismatch (expected versionCode=11, versionName=0.6.1)")
+    if "versionCode='12'" not in badging or "versionName='0.6.2'" not in badging:
+        fail("Version mismatch (expected versionCode=12, versionName=0.6.2)")
 
     for perm in REQUIRED_PERMISSIONS:
         if perm not in badging:
@@ -84,11 +85,16 @@ def main() -> None:
         fail("LocalFileProvider missing from AndroidManifest.xml")
     if "com.ahmed.agyhub.mobile.files" not in xmltree:
         fail("LocalFileProvider authority missing from AndroidManifest.xml")
+    if (
+        "com.ahmed.agyhub.mobile.update.UpdateApkProvider" not in xmltree
+        and ".update.UpdateApkProvider" not in xmltree
+    ):
+        fail("UpdateApkProvider missing from AndroidManifest.xml")
 
     print(
         f"[CONTRACT OK] {apk_path}: ZIP intact, resources.arsc STORED, "
         f"{len(REQUIRED_ENTRIES)} core entries & 8 native libs present, "
-        f"package=com.ahmed.agyhub.mobile v0.6.1 (code 11), "
+        f"package=com.ahmed.agyhub.mobile v0.6.2 (code 12), "
         f"{len(REQUIRED_PERMISSIONS)} permissions + LocalFileProvider verified."
     )
 

@@ -1,3 +1,4 @@
+import com.ahmed.agyhub.mobile.core.AppUpdateChecker;
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
 import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
@@ -19,6 +20,7 @@ public final class CoreUnitTests {
         testHubOutputParser();
         testTarPathUtils();
         testSetupProgressFormatter();
+        testAppUpdateChecker();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
 
@@ -130,6 +132,28 @@ public final class CoreUnitTests {
         check(s4 != null && "ssh".equals(s4.key), "ssh-keygen -> ssh");
         check(SetupProgressFormatter.mapAptLineToStage("Selecting previously unselected package foo.") == null,
                 "noisy apt line suppressed");
+    }
+
+    private static void testAppUpdateChecker() {
+        check(AppUpdateChecker.isNewerVersion("0.6.2", "0.6.1"), "0.6.2 > 0.6.1");
+        check(AppUpdateChecker.isNewerVersion("v0.7.0", "0.6.2"), "v0.7.0 > 0.6.2");
+        check(!AppUpdateChecker.isNewerVersion("0.6.1", "0.6.1"), "same version not newer");
+        check(!AppUpdateChecker.isNewerVersion("0.6.0", "0.6.1"), "older version not newer");
+        check(AppUpdateChecker.compareVersions("0.10.0", "0.6.2") > 0, "0.10.0 > 0.6.2 numeric");
+
+        String sampleJson = "{"
+                + "\"tag_name\":\"v0.6.2\","
+                + "\"body\":\"Line 1\\nLine 2\","
+                + "\"assets\":["
+                + "{\"name\":\"Antigravity-MVP.apk\",\"size\":63000000,\"url\":\"https://api.github.com/repos/ahanafy41/antigravity-mobile-mvp/releases/assets/1\",\"browser_download_url\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/v0.6.2/Antigravity-MVP.apk\"},"
+                + "{\"name\":\"NexusShell-v0.6.2.apk\",\"size\":63900000,\"url\":\"https://api.github.com/repos/ahanafy41/antigravity-mobile-mvp/releases/assets/2\",\"browser_download_url\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/v0.6.2/NexusShell-v0.6.2.apk\"}"
+                + "]}";
+        AppUpdateChecker.ReleaseInfo info = AppUpdateChecker.parseGitHubReleaseJson(sampleJson);
+        check(info != null, "release JSON parsed");
+        check("0.6.2".equals(info.version), "parsed version 0.6.2");
+        check("NexusShell-v0.6.2.apk".equals(info.apkName), "preferred NexusShell APK selected");
+        check(info.apkSizeBytes == 63900000L, "asset size parsed");
+        check("Line 1\nLine 2".equals(info.releaseNotes), "release notes unescaped");
     }
 
     private static void check(boolean condition, String label) {

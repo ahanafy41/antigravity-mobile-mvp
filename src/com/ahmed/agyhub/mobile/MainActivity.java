@@ -31,6 +31,7 @@ import com.ahmed.agyhub.mobile.ui.SettingsController;
 import com.ahmed.agyhub.mobile.ui.SettingsDialogs;
 import com.ahmed.agyhub.mobile.ui.TerminalController;
 import com.ahmed.agyhub.mobile.ui.UiTheme;
+import com.ahmed.agyhub.mobile.update.AppUpdateManager;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -341,6 +342,7 @@ public class MainActivity extends Activity implements HubWebController.Host, Set
                 hubController.loadHubIfNeeded(HubService.activeUrl, HubService.runningInDebian);
             }
             settingsController.refreshState();
+            AppUpdateManager.checkSilentlyIfDue(this);
         });
     }
 
