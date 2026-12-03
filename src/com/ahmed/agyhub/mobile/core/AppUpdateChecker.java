@@ -1,11 +1,14 @@
 package com.ahmed.agyhub.mobile.core;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Pure Java GitHub Releases parser and semantic version comparator (zero android.* dependencies).
+ * Handles nested objects (such as "uploader": {...}) inside GitHub release asset items.
  */
 public final class AppUpdateChecker {
 
@@ -34,8 +37,8 @@ public final class AppUpdateChecker {
             Pattern.compile("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern BODY_PATTERN =
             Pattern.compile("\"body\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
-    private static final Pattern ASSET_BLOCK_PATTERN =
-            Pattern.compile("\\{[^{}]*\"name\"\\s*:\\s*\"([^\"]+\\.apk)\"[^{}]*\\}");
+    private static final Pattern NAME_PATTERN =
+            Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+\\.apk)\"");
     private static final Pattern ASSET_URL_PATTERN =
             Pattern.compile("\"url\"\\s*:\\s*\"(https://api\\.github\\.com/repos/[^\"]+/releases/assets/\\d+)\"");
     private static final Pattern BROWSER_URL_PATTERN =
@@ -84,14 +87,16 @@ public final class AppUpdateChecker {
         String bestApiUrl = null;
         long bestSize = 0L;
 
-        Matcher assetM = ASSET_BLOCK_PATTERN.matcher(json);
-        while (assetM.find()) {
-            String block = assetM.group(0);
-            String name = assetM.group(1);
+        for (String block : extractAssetsObjects(json)) {
+            Matcher nameM = NAME_PATTERN.matcher(block);
+            if (!nameM.find()) continue;
+            String name = nameM.group(1);
+
             Matcher bUrlM = BROWSER_URL_PATTERN.matcher(block);
-            Matcher aUrlM = ASSET_URL_PATTERN.matcher(block);
             if (!bUrlM.find()) continue;
             String browserUrl = bUrlM.group(1);
+
+            Matcher aUrlM = ASSET_URL_PATTERN.matcher(block);
             String apiUrl = aUrlM.find() ? aUrlM.group(1) : browserUrl;
 
             long size = 0L;
@@ -124,6 +129,50 @@ public final class AppUpdateChecker {
                     .replace("\\\"", "\"");
         }
         return new ReleaseInfo(version, tagName, bestBrowserUrl, bestApiUrl, bestName, bestSize, notes);
+    }
+
+    private static List<String> extractAssetsObjects(String json) {
+        List<String> out = new ArrayList<>();
+        int assetsKey = json.indexOf("\"assets\"");
+        if (assetsKey < 0) return out;
+        int arrStart = json.indexOf('[', assetsKey);
+        if (arrStart < 0) return out;
+
+        boolean inStr = false;
+        boolean escaped = false;
+        int objDepth = 0;
+        int objStart = -1;
+
+        for (int i = arrStart + 1; i < json.length(); i++) {
+            char c = json.charAt(i);
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (c == '\\' && inStr) {
+                escaped = true;
+                continue;
+            }
+            if (c == '"') {
+                inStr = !inStr;
+                continue;
+            }
+            if (inStr) continue;
+
+            if (c == '{') {
+                if (objDepth == 0) objStart = i;
+                objDepth++;
+            } else if (c == '}') {
+                objDepth--;
+                if (objDepth == 0 && objStart >= 0) {
+                    out.add(json.substring(objStart, i + 1));
+                    objStart = -1;
+                }
+            } else if (c == ']' && objDepth == 0) {
+                break;
+            }
+        }
+        return out;
     }
 
     private static int parseIntSafe(String part) {

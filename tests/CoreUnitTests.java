@@ -145,8 +145,8 @@ public final class CoreUnitTests {
                 + "\"tag_name\":\"v0.6.2\","
                 + "\"body\":\"Line 1\\nLine 2\","
                 + "\"assets\":["
-                + "{\"name\":\"Antigravity-MVP.apk\",\"size\":63000000,\"url\":\"https://api.github.com/repos/ahanafy41/antigravity-mobile-mvp/releases/assets/1\",\"browser_download_url\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/v0.6.2/Antigravity-MVP.apk\"},"
-                + "{\"name\":\"NexusShell-v0.6.2.apk\",\"size\":63900000,\"url\":\"https://api.github.com/repos/ahanafy41/antigravity-mobile-mvp/releases/assets/2\",\"browser_download_url\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/v0.6.2/NexusShell-v0.6.2.apk\"}"
+                + "{\"url\":\"https://api.github.com/repos/ahanafy41/antigravity-mobile-mvp/releases/assets/1\",\"name\":\"Antigravity-MVP.apk\",\"uploader\":{\"login\":\"github-actions[bot]\"},\"size\":63000000,\"browser_download_url\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/v0.6.2/Antigravity-MVP.apk\"},"
+                + "{\"url\":\"https://api.github.com/repos/ahanafy41/antigravity-mobile-mvp/releases/assets/2\",\"name\":\"NexusShell-v0.6.2.apk\",\"uploader\":{\"login\":\"github-actions[bot]\",\"type\":\"Bot\"},\"size\":63900000,\"browser_download_url\":\"https://github.com/ahanafy41/antigravity-mobile-mvp/releases/download/v0.6.2/NexusShell-v0.6.2.apk\"}"
                 + "]}";
         AppUpdateChecker.ReleaseInfo info = AppUpdateChecker.parseGitHubReleaseJson(sampleJson);
         check(info != null, "release JSON parsed");
