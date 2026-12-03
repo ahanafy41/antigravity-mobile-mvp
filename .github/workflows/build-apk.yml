@@ -61,6 +61,7 @@ jobs:
             tar -xzf build/agy.tar.gz -C build antigravity
             mv build/antigravity build/libantigravity.so
             rm -f build/agy.tar.gz
+            printf '%s\n' "$AGY_VER" > assets/antigravity_version.txt
           else
             echo "Fallback: downloading libantigravity.so.gz from binary-assets"
             gh release download binary-assets -p libantigravity.so.gz -D build
@@ -140,11 +141,12 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.3.apk
-          if gh release view v0.6.3 >/dev/null 2>&1; then
-            gh release upload v0.6.3 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.3.apk --clobber
+          AGY_VER="$(cat assets/antigravity_version.txt | tr -d '[:space:]')"
+          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.4.apk
+          if gh release view v0.6.4 >/dev/null 2>&1; then
+            gh release upload v0.6.4 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.4.apk --clobber
           else
-            gh release create v0.6.3 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.3.apk \
-              --title "Nexus Shell v0.6.3" \
-              --notes "Bundled latest Google Antigravity CLI (1.5.23) fetched directly from Google's official auto-updater manifest in GitHub Actions (zero Termux dependency) + In-App OTA Updater ready."
+            gh release create v0.6.4 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.4.apk \
+              --title "Nexus Shell v0.6.4" \
+              --notes "Displays Nexus Shell app version + Antigravity CLI version (v${AGY_VER}) directly inside Settings and updates automatically whenever CI pulls a newer CLI from Google."
           fi

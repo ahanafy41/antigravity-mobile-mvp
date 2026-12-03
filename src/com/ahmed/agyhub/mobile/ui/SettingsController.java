@@ -458,7 +458,8 @@ public final class SettingsController {
         col.addView(UiTheme.makeSectionHeading(activity, "تحديثات Nexus Shell التلقائية (OTA)"));
 
         Button checkUpdateBtn = UiTheme.makeFullWidthButton(activity,
-                "التحقق من تحديث التطبيق الآن (v" + AppUpdateManager.getCurrentVersionName(activity) + ")",
+                "التحقق من تحديث التطبيق الآن (v" + AppVersionInfo.getAppVersion(activity)
+                        + " | CLI v" + AppVersionInfo.getAntigravityCliVersion(activity) + ")",
                 UiTheme.PRIMARY);
         checkUpdateBtn.setOnClickListener(v -> AppUpdateManager.checkForUpdates(activity, true, msg -> {
             setLiveStatus(msg);
@@ -497,15 +498,16 @@ public final class SettingsController {
             String bridgeInfo = (HubService.activeBridge != null && HubService.activeBridge.getPort() > 0)
                     ? "شغال (23 أداة MCP، منفذ " + HubService.activeBridge.getPort() + ")" : "غير متصل";
 
+            String verLine = AppVersionInfo.formatSummaryLine(activity);
             if (debianReady) {
-                envSummaryText.setText("البيئة: " + serverMode + " | الجسر: " + bridgeInfo);
+                envSummaryText.setText(verLine + "\nالبيئة: " + serverMode + " | الجسر: " + bridgeInfo);
                 new Thread(() -> {
                     long mb = LinuxEnv.getDiskUsageMb(LinuxEnv.getRootfsDir(activity));
                     activity.runOnUiThread(() -> envSummaryText.setText(
-                            "البيئة: " + serverMode + " (" + mb + " ميجا) | الجسر: " + bridgeInfo));
+                            verLine + "\nالبيئة: " + serverMode + " (" + mb + " ميجا) | الجسر: " + bridgeInfo));
                 }).start();
             } else {
-                envSummaryText.setText("البيئة: Debian غير مثبتة | الخادم: " + serverMode);
+                envSummaryText.setText(verLine + "\nالبيئة: Debian غير مثبتة | الخادم: " + serverMode);
             }
 
             boolean wlOn = HubService.isWakeLockPreferred(activity);

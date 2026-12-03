@@ -183,7 +183,7 @@ public final class AndroidBridgeServer {
             String bodyStr = new String(bodyBytes, StandardCharsets.UTF_8);
 
             if ("GET".equals(method) && "/health".equals(path)) {
-                sendJson(out, 200, "{\"ok\":true,\"status\":\"ok\",\"version\":\"0.6.3\",\"port\":" + port + "}");
+                sendJson(out, 200, "{\"ok\":true,\"status\":\"ok\",\"version\":\"0.6.4\",\"port\":" + port + "}");
                 return;
             }
 
@@ -227,7 +227,7 @@ public final class AndroidBridgeServer {
             if (id != null) resp.put("id", id);
 
             if ("initialize".equals(method)) {
-                JSONObject info = new JSONObject().put("name", "android-bridge").put("version", "0.6.3");
+                JSONObject info = new JSONObject().put("name", "android-bridge").put("version", "0.6.4");
                 JSONObject caps = new JSONObject().put("tools", new JSONObject());
                 JSONObject result = new JSONObject()
                         .put("protocolVersion", "2024-11-05")

@@ -4,6 +4,7 @@
 Validates ZIP integrity, uncompressed resources.arsc, all 8 native arm64-v8a .so libs,
 manifest metadata/permissions, and LocalFileProvider registration.
 """
+import re
 import subprocess
 import sys
 import zipfile
@@ -14,6 +15,7 @@ REQUIRED_ENTRIES = [
     "classes.dex",
     "resources.arsc",
     "assets/a11y_fix.js",
+    "assets/antigravity_version.txt",
     "lib/arm64-v8a/libantigravity.so",
     "lib/arm64-v8a/libproot.so",
     "lib/arm64-v8a/libproot_loader.so",
@@ -65,11 +67,18 @@ def main() -> None:
         if arsc.compress_type != zipfile.ZIP_STORED:
             fail(f"resources.arsc must be uncompressed (STORED), got compress_type={arsc.compress_type}")
 
+    manifest_text = open("AndroidManifest.xml", encoding="utf-8").read()
+    vc_match = re.search(r'android:versionCode="(\d+)"', manifest_text)
+    vn_match = re.search(r'android:versionName="([^"]+)"', manifest_text)
+    if not vc_match or not vn_match:
+        fail("Could not parse versionCode/versionName from AndroidManifest.xml")
+    exp_vc, exp_vn = vc_match.group(1), vn_match.group(1)
+
     badging = subprocess.check_output(["aapt2", "dump", "badging", apk_path], text=True)
     if "name='com.ahmed.agyhub.mobile'" not in badging:
         fail("Package ID mismatch (must stay com.ahmed.agyhub.mobile)")
-    if "versionCode='13'" not in badging or "versionName='0.6.3'" not in badging:
-        fail("Version mismatch (expected versionCode=13, versionName=0.6.3)")
+    if f"versionCode='{exp_vc}'" not in badging or f"versionName='{exp_vn}'" not in badging:
+        fail(f"Version mismatch (expected versionCode={exp_vc}, versionName={exp_vn})")
 
     for perm in REQUIRED_PERMISSIONS:
         if perm not in badging:
@@ -94,7 +103,7 @@ def main() -> None:
     print(
         f"[CONTRACT OK] {apk_path}: ZIP intact, resources.arsc STORED, "
         f"{len(REQUIRED_ENTRIES)} core entries & 8 native libs present, "
-        f"package=com.ahmed.agyhub.mobile v0.6.3 (code 13), "
+        f"package=com.ahmed.agyhub.mobile v{exp_vn} (code {exp_vc}), "
         f"{len(REQUIRED_PERMISSIONS)} permissions + LocalFileProvider verified."
     )
 
