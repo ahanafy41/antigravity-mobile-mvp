@@ -82,6 +82,7 @@ public final class AppUpdateChecker {
         String tagName = tagM.group(1);
         String version = normalizeVersion(tagName);
 
+        int bestRank = -1;
         String bestName = null;
         String bestBrowserUrl = null;
         String bestApiUrl = null;
@@ -109,15 +110,15 @@ public final class AppUpdateChecker {
             }
 
             String low = name.toLowerCase(Locale.US);
-            boolean isPreferred = low.startsWith("antigravity-v")
-                    || low.startsWith("antigravity-mvp")
-                    || low.startsWith("nexusshell");
-            if (bestName == null || isPreferred) {
+            int rank = low.startsWith("antigravity-v") ? 3
+                    : (low.startsWith("nexusshell") ? 2
+                    : (low.startsWith("antigravity-mvp") ? 1 : 0));
+            if (rank > bestRank) {
+                bestRank = rank;
                 bestName = name;
                 bestBrowserUrl = browserUrl;
                 bestApiUrl = apiUrl;
                 bestSize = size;
-                if (isPreferred) break;
             }
         }
 
