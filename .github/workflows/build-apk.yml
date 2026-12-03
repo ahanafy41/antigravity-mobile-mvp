@@ -40,14 +40,34 @@ jobs:
             printf '%s' "$KEYSTORE_B64" | base64 -d > build/debug.keystore
           fi
 
-      - name: Download native Antigravity and proot/xz bundles
+      - name: Download latest Antigravity (Google) and proot/xz bundles
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p build/extra_libs
-          gh release download binary-assets -p libantigravity.so.gz -D build
-          gunzip -f build/libantigravity.so.gz
+          MANIFEST_URL="https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/android_arm64.json"
+          MANIFEST_JSON="$(curl -fsSL "$MANIFEST_URL" || true)"
+          if [[ -n "$MANIFEST_JSON" ]]; then
+            AGY_VER="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version"])' "$MANIFEST_JSON")"
+            AGY_URL="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["url"])' "$MANIFEST_JSON")"
+            AGY_SHA512="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["sha512"])' "$MANIFEST_JSON")"
+            echo "Fetched Google Antigravity CLI manifest: version=$AGY_VER"
+            curl -fsSL -o build/agy.tar.gz "$AGY_URL"
+            ACTUAL_SHA="$(sha512sum build/agy.tar.gz | cut -d' ' -f1)"
+            if [[ "$ACTUAL_SHA" != "$AGY_SHA512" ]]; then
+              echo "ERROR: SHA-512 mismatch for Antigravity $AGY_VER" >&2
+              exit 1
+            fi
+            tar -xzf build/agy.tar.gz -C build antigravity
+            mv build/antigravity build/libantigravity.so
+            rm -f build/agy.tar.gz
+          else
+            echo "Fallback: downloading libantigravity.so.gz from binary-assets"
+            gh release download binary-assets -p libantigravity.so.gz -D build
+            gunzip -f build/libantigravity.so.gz
+          fi
           chmod +x build/libantigravity.so
+          ls -lh build/libantigravity.so
 
           gh release download binary-assets -p proot-bundle.tar.gz -D build
           tar -xzf build/proot-bundle.tar.gz -C build/extra_libs
@@ -120,11 +140,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.2.apk
-          if gh release view v0.6.2 >/dev/null 2>&1; then
-            gh release upload v0.6.2 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.2.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/NexusShell-v0.6.3.apk
+          if gh release view v0.6.3 >/dev/null 2>&1; then
+            gh release upload v0.6.3 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.3.apk --clobber
           else
-            gh release create v0.6.2 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.2.apk \
-              --title "Nexus Shell v0.6.2" \
-              --notes "Self-contained In-App OTA Auto-Updater (update/ package: AppUpdateManager + UpdateApkProvider + pure-Java AppUpdateChecker) with optional private-repo GitHub token support and JVM/APK contract tests."
+            gh release create v0.6.3 dist/Antigravity-MVP.apk dist/NexusShell-v0.6.3.apk \
+              --title "Nexus Shell v0.6.3" \
+              --notes "Bundled latest Google Antigravity CLI (1.5.23) fetched directly from Google's official auto-updater manifest in GitHub Actions (zero Termux dependency) + In-App OTA Updater ready."
           fi

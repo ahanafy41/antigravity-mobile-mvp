@@ -68,8 +68,8 @@ def main() -> None:
     badging = subprocess.check_output(["aapt2", "dump", "badging", apk_path], text=True)
     if "name='com.ahmed.agyhub.mobile'" not in badging:
         fail("Package ID mismatch (must stay com.ahmed.agyhub.mobile)")
-    if "versionCode='12'" not in badging or "versionName='0.6.2'" not in badging:
-        fail("Version mismatch (expected versionCode=12, versionName=0.6.2)")
+    if "versionCode='13'" not in badging or "versionName='0.6.3'" not in badging:
+        fail("Version mismatch (expected versionCode=13, versionName=0.6.3)")
 
     for perm in REQUIRED_PERMISSIONS:
         if perm not in badging:
@@ -94,7 +94,7 @@ def main() -> None:
     print(
         f"[CONTRACT OK] {apk_path}: ZIP intact, resources.arsc STORED, "
         f"{len(REQUIRED_ENTRIES)} core entries & 8 native libs present, "
-        f"package=com.ahmed.agyhub.mobile v0.6.2 (code 12), "
+        f"package=com.ahmed.agyhub.mobile v0.6.3 (code 13), "
         f"{len(REQUIRED_PERMISSIONS)} permissions + LocalFileProvider verified."
     )
 
