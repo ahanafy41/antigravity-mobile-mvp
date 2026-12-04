@@ -53,6 +53,7 @@ public final class HubWebViewClient extends WebViewClient {
         super.onPageFinished(view, url);
         if (url != null && (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:"))) {
             if (a11yScript != null && !a11yScript.isEmpty()) view.evaluateJavascript(a11yScript, null);
+            WebI18nInjector.injectIfEnabled(view);
             callbacks.onStatus(HubService.runningInDebian
                     ? "أنتي جرافيتي جاهز (Debian لينكس + جسر أندرويد)"
                     : "أنتي جرافيتي جاهز (الوضع الأساسي)");
