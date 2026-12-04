@@ -11,11 +11,9 @@ import android.provider.OpenableColumns;
 
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.io.IOException;
 
 /**
- * Isolated zero-AndroidX ContentProvider serving downloaded update APKs
- * strictly from <cacheDir>/updates/*.apk as content:// URIs for Android's package installer.
+ * Isolated zero-AndroidX ContentProvider serving downloaded update APKs.
  */
 public final class UpdateApkProvider extends ContentProvider {
 
@@ -23,12 +21,7 @@ public final class UpdateApkProvider extends ContentProvider {
     private static final String APK_MIME = "application/vnd.android.package-archive";
 
     public static File getUpdatesDir(Context ctx) {
-        File dir = new File(ctx.getCacheDir(), "updates");
-        if (!dir.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-        }
-        return dir;
+        return UpdateApkPathGuard.getUpdatesDir(ctx);
     }
 
     public static Uri apkFileToUri(File apkFile) {
@@ -37,33 +30,6 @@ public final class UpdateApkProvider extends ContentProvider {
                 .authority(AUTHORITY)
                 .appendPath(apkFile.getName())
                 .build();
-    }
-
-    private File resolveApk(Uri uri) throws FileNotFoundException {
-        Context ctx = getContext();
-        if (ctx == null || uri == null || !AUTHORITY.equals(uri.getAuthority())) {
-            throw new FileNotFoundException("Invalid update URI");
-        }
-        String name = uri.getLastPathSegment();
-        if (name == null || name.isEmpty() || name.contains("..")
-                || name.contains("/") || !name.endsWith(".apk")) {
-            throw new SecurityException("Invalid update APK name");
-        }
-        File updatesDir = getUpdatesDir(ctx);
-        File file = new File(updatesDir, name);
-        try {
-            String dirCanon = updatesDir.getCanonicalPath();
-            String fileCanon = file.getCanonicalPath();
-            if (!fileCanon.startsWith(dirCanon + File.separator)) {
-                throw new SecurityException("Path escape blocked");
-            }
-        } catch (IOException e) {
-            throw new FileNotFoundException("Cannot resolve update APK path");
-        }
-        if (!file.exists() || !file.isFile()) {
-            throw new FileNotFoundException("Update APK not found: " + name);
-        }
-        return file;
     }
 
     @Override
@@ -76,7 +42,9 @@ public final class UpdateApkProvider extends ContentProvider {
         if (mode != null && !"r".equals(mode)) {
             throw new SecurityException("Read-only update provider");
         }
-        return ParcelFileDescriptor.open(resolveApk(uri), ParcelFileDescriptor.MODE_READ_ONLY);
+        return ParcelFileDescriptor.open(
+                UpdateApkPathGuard.resolveApk(getContext(), uri),
+                ParcelFileDescriptor.MODE_READ_ONLY);
     }
 
     @Override
@@ -89,7 +57,7 @@ public final class UpdateApkProvider extends ContentProvider {
                         String[] selectionArgs, String sortOrder) {
         File file;
         try {
-            file = resolveApk(uri);
+            file = UpdateApkPathGuard.resolveApk(getContext(), uri);
         } catch (Exception e) {
             return null;
         }

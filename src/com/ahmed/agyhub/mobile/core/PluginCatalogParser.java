@@ -6,7 +6,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Pure Java parser for assets/plugins_catalog.json (zero android.* dependencies).
+ * Pure Java parser for assets/plugins_catalog.json (uses JsonArraySplitter).
  */
 public final class PluginCatalogParser {
 
@@ -40,47 +40,9 @@ public final class PluginCatalogParser {
 
     public static List<PluginEntry> parseCatalog(String json) {
         List<PluginEntry> list = new ArrayList<>();
-        if (json == null || json.isEmpty()) return list;
-
-        int arrKey = json.indexOf("\"plugins\"");
-        if (arrKey < 0) return list;
-        int arrStart = json.indexOf('[', arrKey);
-        if (arrStart < 0) return list;
-
-        boolean inStr = false;
-        boolean escaped = false;
-        int depth = 0;
-        int objStart = -1;
-
-        for (int i = arrStart + 1; i < json.length(); i++) {
-            char c = json.charAt(i);
-            if (escaped) {
-                escaped = false;
-                continue;
-            }
-            if (c == '\\' && inStr) {
-                escaped = true;
-                continue;
-            }
-            if (c == '"') {
-                inStr = !inStr;
-                continue;
-            }
-            if (inStr) continue;
-
-            if (c == '{') {
-                if (depth == 0) objStart = i;
-                depth++;
-            } else if (c == '}') {
-                depth--;
-                if (depth == 0 && objStart >= 0) {
-                    PluginEntry e = parseEntry(json.substring(objStart, i + 1));
-                    if (e != null) list.add(e);
-                    objStart = -1;
-                }
-            } else if (c == ']' && depth == 0) {
-                break;
-            }
+        for (String obj : JsonArraySplitter.extractObjects(json, "plugins")) {
+            PluginEntry e = parseEntry(obj);
+            if (e != null) list.add(e);
         }
         return list;
     }

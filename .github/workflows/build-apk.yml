@@ -19,6 +19,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Enforce <= 100 lines per Java class (Architecture Gate)
+        run: |
+          python3 -c '
+          import pathlib, sys
+          bad = [(len(p.read_text(encoding="utf-8").splitlines()), str(p))
+                 for p in sorted(pathlib.Path("src").rglob("*.java"))
+                 if len(p.read_text(encoding="utf-8").splitlines()) > 100]
+          if bad:
+              for n, p in bad:
+                  print(f"FAIL: {p} has {n} lines (>100)", file=sys.stderr)
+              sys.exit(1)
+          print("OK: all Java files under src/ are <= 100 lines.")
+          '
+
       - name: Run Pure-JVM Core Unit Tests (CI Gate)
         run: |
           mkdir -p build/test_classes
@@ -142,11 +156,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           AGY_VER="$(cat assets/antigravity_version.txt | tr -d '[:space:]')"
-          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.7.0.apk
-          if gh release view v0.7.0 >/dev/null 2>&1; then
-            gh release upload v0.7.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.0.apk --clobber
+          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.7.1.apk
+          if gh release view v0.7.1 >/dev/null 2>&1; then
+            gh release upload v0.7.1 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.1.apk --clobber
           else
-            gh release create v0.7.0 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.0.apk \
-              --title "Antigravity v0.7.0" \
-              --notes "Public release! Rebranded back to Antigravity, moved navigation tabs to the bottom for easy reach, and added the 17-plugin ARM64 Android Marketplace (Antigravity CLI v${AGY_VER})."
+            gh release create v0.7.1 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.1.apk \
+              --title "Antigravity v0.7.1" \
+              --notes "Architecture refactor: every Java class under src/ is <= 100 lines with an automated CI architecture gate (Antigravity CLI v${AGY_VER})."
           fi
