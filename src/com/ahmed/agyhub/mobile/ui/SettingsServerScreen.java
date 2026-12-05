@@ -7,6 +7,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import com.ahmed.agyhub.mobile.desktop.DesktopEngineDialogs;
 import com.ahmed.agyhub.mobile.update.AppUpdateManager;
 
 import java.io.BufferedReader;
@@ -21,7 +22,7 @@ import java.util.Deque;
 public final class SettingsServerScreen {
 
     public final View view;
-    private final Button autoUpdateToggleBtn, updateTokenBtn;
+    private final Button engineBtn, autoUpdateToggleBtn, updateTokenBtn;
 
     public SettingsServerScreen(Activity activity, Runnable onBack, SettingsController.Host host,
                                 SettingsDialogs.StatusCallback statusCb, Runnable onRefresh) {
@@ -38,6 +39,8 @@ public final class SettingsServerScreen {
             statusCb.onStatus("تم طلب إعادة تشغيل الخادم.");
             host.onRestartHub(true);
         });
+        engineBtn = addBtn(activity, col, DesktopEngineDialogs.getButtonLabel(activity), UiTheme.SUCCESS,
+                () -> DesktopEngineDialogs.show(activity, host, statusCb, logText, onRefresh));
         addBtn(activity, col, "إعادة تشغيل التطبيق بالكامل (لتحديث الصلاحيات)", UiTheme.BTN, host::onRelaunchApp);
         addBtn(activity, col, "إيقاف الخادم وإغلاق التطبيق بالكامل", UiTheme.DANGER, host::onStopAndExitApp);
         addBtn(activity, col, "تحديث ونسخ سجل الخادم (hub.log)", UiTheme.SUCCESS, () -> {
@@ -74,6 +77,7 @@ public final class SettingsServerScreen {
     }
 
     public void refresh(Activity a) {
+        engineBtn.setText(DesktopEngineDialogs.getButtonLabel(a));
         autoUpdateToggleBtn.setText("الفحص التلقائي للتحديثات عند الفتح: " + (AppUpdateManager.isAutoCheckEnabled(a) ? "مفعّل" : "معطّل"));
         updateTokenBtn.setText("توكن GitHub للتحديث: " + (AppUpdateManager.hasGitHubToken(a) ? "محفوظ (اضغط للتعديل)" : "غير محفوظ (للمستودع الخاص)"));
     }

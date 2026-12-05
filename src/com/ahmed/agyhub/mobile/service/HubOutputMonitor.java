@@ -3,6 +3,7 @@ package com.ahmed.agyhub.mobile.service;
 import android.content.Context;
 
 import com.ahmed.agyhub.mobile.HubService;
+import com.ahmed.agyhub.mobile.core.DesktopReleaseParser;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
 
 import java.io.BufferedReader;
@@ -18,6 +19,9 @@ public final class HubOutputMonitor {
 
     private static final long MAX_LOG_BYTES = 512 * 1024;
     private final Deque<String> recentLines = new ArrayDeque<>(40);
+    private volatile DesktopReleaseParser.PortMatch detectedDesktopPort;
+
+    public DesktopReleaseParser.PortMatch getDetectedDesktopPort() { return detectedDesktopPort; }
 
     public Thread start(Context ctx, Process proc, int expectedPort, boolean useDebian) {
         Thread t = new Thread(() -> runLoop(ctx, proc, expectedPort, useDebian), "agy-hub-log");
@@ -61,7 +65,10 @@ public final class HubOutputMonitor {
             HubNotificationHelper.updateNotification(ctx, HubNotificationHelper.buildStatusSummary());
             HubBroadcasts.sendReady(ctx, port, urlMatch.normalizedUrl, useDebian);
         }
+        DesktopReleaseParser.PortMatch pm = DesktopReleaseParser.parseListenPort(line);
+        if (pm != null) detectedDesktopPort = pm;
         String authUrl = HubOutputParser.parseGoogleAuthUrl(line);
+        if (authUrl == null) authUrl = DesktopReleaseParser.parseOpenUrlLine(line);
         if (authUrl != null) HubBroadcasts.sendAuthUrl(ctx, authUrl);
     }
 

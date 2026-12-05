@@ -1,6 +1,8 @@
 package com.ahmed.agyhub.mobile.ui;
 
 import android.net.Uri;
+import android.net.http.SslError;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -49,9 +51,18 @@ public final class HubWebViewClient extends WebViewClient {
     }
 
     @Override
+    public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+        String u = error != null ? error.getUrl() : null;
+        String host = u != null ? Uri.parse(u).getHost() : null;
+        if (host != null && BridgePolicy.isLocalHost(host)) handler.proceed();
+        else handler.cancel();
+    }
+
+    @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
-        if (url != null && (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:"))) {
+        if (url != null && (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")
+                || url.startsWith("https://127.0.0.1:") || url.startsWith("https://localhost:"))) {
             if (a11yScript != null && !a11yScript.isEmpty()) view.evaluateJavascript(a11yScript, null);
             WebI18nInjector.injectIfEnabled(view);
             callbacks.onStatus(HubService.runningInDebian

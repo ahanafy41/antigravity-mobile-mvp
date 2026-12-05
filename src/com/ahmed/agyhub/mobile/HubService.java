@@ -1,16 +1,13 @@
 package com.ahmed.agyhub.mobile;
 
-import android.app.Notification;
-import android.app.Service;
-import android.content.Context;
-import android.content.Intent;
+import android.app.*;
+import android.content.*;
 import android.content.pm.ServiceInfo;
-import android.os.Build;
-import android.os.IBinder;
+import android.os.*;
 import com.ahmed.agyhub.mobile.bridge.AndroidBridgeServer;
+import com.ahmed.agyhub.mobile.desktop.DesktopServiceLauncher;
 import com.ahmed.agyhub.mobile.service.*;
-import java.io.File;
-import java.io.IOException;
+import java.io.*;
 
 public class HubService extends Service {
     public static final String ACTION_HUB_READY = "com.ahmed.agyhub.mobile.ACTION_HUB_READY";
@@ -82,6 +79,10 @@ public class HubService extends Service {
             if (port < 0) { HubBroadcasts.sendError(this, "لا يوجد منفذ متاح"); stopSelf(); return; }
             boolean useDebian = LinuxEnv.isInstalled(this) && LinuxEnv.hasProotBinary(this); runningInDebian = useDebian;
             try {
+                if (DesktopServiceLauncher.shouldLaunchDesktop(this, useDebian)) {
+                    DesktopServiceLauncher.Started s = DesktopServiceLauncher.start(this, port, () -> stopping);
+                    hubProcess = s.proc; logThread = s.logThread; pollThread = s.pollThread; return;
+                }
                 Process proc = HubProcessFactory.createBuilder(this, bin, port, useDebian).start();
                 try { proc.getOutputStream().close(); } catch (IOException ignored) {}
                 hubProcess = proc; HubOutputMonitor monitor = new HubOutputMonitor();

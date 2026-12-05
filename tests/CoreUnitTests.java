@@ -2,6 +2,7 @@ import com.ahmed.agyhub.mobile.core.AppUpdateChecker;
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
 import com.ahmed.agyhub.mobile.core.BrowserJsCodec;
 import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
+import com.ahmed.agyhub.mobile.core.DesktopReleaseParser;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
 import com.ahmed.agyhub.mobile.core.PluginCatalogParser;
 import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
@@ -27,6 +28,7 @@ public final class CoreUnitTests {
         testAppUpdateChecker();
         testPluginCatalogParser();
         testBrowserUrlPolicy();
+        testDesktopReleaseParser();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
 
@@ -189,6 +191,23 @@ public final class CoreUnitTests {
         check("hello\n\"world\"".equals(BrowserJsCodec.unquoteEvalResult("\"hello\\n\\\"world\\\"\"")), "unquoteEvalResult string");
         check("".equals(BrowserJsCodec.unquoteEvalResult("null")), "unquoteEvalResult null");
         check("{\"ok\":true}".equals(BrowserJsCodec.unquoteEvalResult("{\"ok\":true}")), "unquoteEvalResult json");
+    }
+
+    private static void testDesktopReleaseParser() {
+        String html = "<a href=\"https://storage.googleapis.com/antigravity-public/antigravity-hub/2.38.0-4725664708952064/linux-arm/Antigravity.tar.gz\">ARM64</a>";
+        DesktopReleaseParser.DesktopRelease rel = DesktopReleaseParser.parseDownloadPage(html);
+        check(rel != null && "2.38.0".equals(rel.version), "desktop release version parsed");
+        check(rel.downloadUrl.endsWith("/linux-arm/Antigravity.tar.gz"), "desktop arm64 tarball url parsed");
+        check(DesktopReleaseParser.parseDownloadPage("<html>no link</html>") == null, "missing tarball null");
+
+        DesktopReleaseParser.PortMatch pm = DesktopReleaseParser.parseListenPort(
+                "Language server listening on random port at 43051 for HTTPS (gRPC)");
+        check(pm != null && pm.port == 43051 && pm.https, "desktop https port parsed");
+        check("abc123".equals(DesktopReleaseParser.parseBootstrapToken("{\"bootstrapToken\":\"abc123\"}")), "bootstrap token parsed");
+        check("https://accounts.google.com/o/oauth2/auth?x=1".equals(
+                DesktopReleaseParser.parseOpenUrlLine("ANTIGRAVITY_OPEN_URL: https://accounts.google.com/o/oauth2/auth?x=1")), "open url parsed");
+        check(DesktopReleaseParser.cpuSupportsDotprod("Features\t: fp asimd asimddp crc32\n"), "dotprod present");
+        check(!DesktopReleaseParser.cpuSupportsDotprod("Features\t: fp asimd crc32 atomics\n"), "dotprod absent");
     }
 
     private static void check(boolean condition, String label) {
