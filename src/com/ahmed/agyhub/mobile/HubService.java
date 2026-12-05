@@ -32,9 +32,7 @@ public class HubService extends Service {
     public static boolean isRunning() { return running && activePort > 0 && activeUrl != null; }
     public static boolean isWakeLockPreferred(Context c) { return HubWakeLockHelper.isPreferred(c); }
     public static void setWakeLockPreferred(Context c, boolean on) { HubWakeLockHelper.setPreferred(c, on); }
-
     @Override public void onCreate() { super.onCreate(); HubNotificationHelper.createChannel(this); ensureBridgeStarted(); wakeLockHelper.applyPreference(this); }
-
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
         if (ACTION_STOP.equals(action)) { stopSelf(); return START_NOT_STICKY; }
@@ -53,7 +51,6 @@ public class HubService extends Service {
         else if (isRunning()) HubBroadcasts.sendReady(this, activePort, activeUrl, runningInDebian);
         return START_STICKY;
     }
-
     private void ensureBridgeStarted() {
         if (bridgeServer == null) bridgeServer = new AndroidBridgeServer(this);
         if (bridgeServer.getPort() > 0 || bridgeServer.start()) {
