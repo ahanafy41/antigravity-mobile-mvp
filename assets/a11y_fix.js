@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION = '3';
+  const VERSION = '4';
   if (window.__agyA11yObserver && window.__agyA11yVersion === VERSION) {
     return 'already';
   }
@@ -11,68 +11,85 @@
   const SR_STYLE = 'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;';
   const HIDDEN_CE_STYLE = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;';
 
-  // --- PART 1: Reply word-span merger ---
-  function isWordSpan(el) {
-    return el && el.nodeType === 1 && el.tagName === 'SPAN' &&
-      !el.dataset.agyA11yMerged &&
-      (el.style.animation || '').includes('fade-in') &&
-      el.children.length === 0;
+  // --- PART 1: Zero-duplicate streaming word-span merger with strict cleanup ---
+  function isMergedSpan(el) {
+    return !!(el && el.nodeType === 1 && el.tagName === 'SPAN' && el.dataset && el.dataset.agyA11yMerged === '1');
   }
 
-  function fixBlock(block) {
-    if (block.querySelector('a, button, input, ul, ol')) {
-      const kids = [...block.children];
-      if (kids.filter(isWordSpan).length < 2) return;
-      let i = 0;
-      while (i < kids.length) {
-        if (!isWordSpan(kids[i])) { i++; continue; }
-        let j = i;
-        while (j < kids.length && isWordSpan(kids[j])) j++;
-        if (j - i >= 2) {
-          const text = kids.slice(i, j).map(s => s.textContent || '').join('').replace(/\s+/g, ' ').trim();
-          for (let k = i; k < j; k++) kids[k].setAttribute('aria-hidden', 'true');
-          let next = kids[j - 1].nextElementSibling;
-          let merged = (next && next.dataset && next.dataset.agyA11yMerged === '1') ? next : null;
-          if (!merged) {
-            merged = document.createElement('span');
-            merged.dataset.agyA11yMerged = '1';
-            merged.setAttribute('style', SR_STYLE);
-            kids[j - 1].after(merged);
-          }
-          if (merged.textContent !== text) merged.textContent = text;
-        }
-        i = j;
-      }
-      return;
+  function isWordSpan(el) {
+    return !!(el && el.nodeType === 1 && el.tagName === 'SPAN' &&
+      !isMergedSpan(el) &&
+      (el.style.animation || '').includes('fade-in') &&
+      el.children.length === 0);
+  }
+
+  function restoreHiddenElement(el) {
+    if (el && el.nodeType === 1 && el.dataset && el.dataset.agyA11yHidden === '1') {
+      el.removeAttribute('aria-hidden');
+      delete el.dataset.agyA11yHidden;
     }
+  }
 
-    const wordSpans = [...block.children].filter(isWordSpan);
-    if (wordSpans.length < 2) return;
+  function fixBlock(block, globalActiveMerged) {
+    const activeHidden = new Set();
+    const activeMerged = new Set();
+    const nodes = Array.from(block.childNodes);
 
-    const parts = [];
-    for (const node of block.childNodes) {
-      if (node.nodeType === 1 && node.dataset && node.dataset.agyA11yMerged) continue;
-      parts.push(node.textContent || '');
-    }
-    const fullText = parts.join('').replace(/\s+/g, ' ').trim();
-    if (!fullText) return;
-
-    for (const el of block.children) {
-      if (el.dataset.agyA11yMerged) continue;
-      if (el.getAttribute('aria-hidden') !== 'true') {
-        el.setAttribute('aria-hidden', 'true');
+    // Collect contiguous runs of direct fade-in word spans.
+    // Non-empty text nodes and other elements (links, code, strong, etc.) always break a run,
+    // so text outside word spans is NEVER duplicated into a merged span.
+    const runs = [];
+    let current = [];
+    for (const node of nodes) {
+      if (isWordSpan(node)) {
+        current.push(node);
+      } else if (isMergedSpan(node)) {
+        // Existing merged span from a previous streaming tick does not split a contiguous run.
+        continue;
+      } else if (node.nodeType === 3 && !(node.nodeValue || '').trim()) {
+        // Whitespace-only text node between word spans does not split a run.
+        continue;
+      } else {
+        if (current.length >= 2) runs.push(current);
+        current = [];
       }
     }
+    if (current.length >= 2) runs.push(current);
 
-    let merged = block.querySelector(':scope > span[data-agy-a11y-merged="1"]');
-    if (!merged) {
-      merged = document.createElement('span');
-      merged.dataset.agyA11yMerged = '1';
-      merged.setAttribute('style', SR_STYLE);
-      block.appendChild(merged);
+    for (const run of runs) {
+      const raw = run.map(s => s.textContent || '').join('');
+      const core = raw.replace(/\s+/g, ' ').trim();
+      if (!core) continue;
+      const text = (/^\s/.test(raw) ? ' ' : '') + core + (/\s$/.test(raw) ? ' ' : '');
+
+      for (const el of run) {
+        activeHidden.add(el);
+        if (el.getAttribute('aria-hidden') !== 'true') el.setAttribute('aria-hidden', 'true');
+        if (el.dataset.agyA11yHidden !== '1') el.dataset.agyA11yHidden = '1';
+      }
+
+      const lastEl = run[run.length - 1];
+      let next = lastEl.nextElementSibling;
+      let merged = (isMergedSpan(next) && !activeMerged.has(next)) ? next : null;
+      if (!merged) {
+        merged = document.createElement('span');
+        merged.dataset.agyA11yMerged = '1';
+        merged.setAttribute('style', SR_STYLE);
+        lastEl.after(merged);
+      }
+      if (merged.textContent !== text) merged.textContent = text;
+      activeMerged.add(merged);
+      globalActiveMerged.add(merged);
     }
-    if (merged.textContent !== fullText) {
-      merged.textContent = fullText;
+
+    // Strict cleanup: once React settles word spans into plain text (FPb),
+    // immediately remove all stale merged spans and restore any element we hid.
+    for (const el of Array.from(block.children)) {
+      if (isMergedSpan(el)) {
+        if (!activeMerged.has(el)) el.remove();
+      } else if (!activeHidden.has(el)) {
+        restoreHiddenElement(el);
+      }
     }
   }
 
@@ -135,7 +152,6 @@
     ta.id = 'accessible-box';
     ta.dataset.agyV2 = '1';
     ta.setAttribute('aria-label', 'اكتب رسالتك');
-    ta.placeholder = 'اكتب رسالتك هنا...';
     ta.setAttribute('dir', 'auto');
     ta.setAttribute('rows', '2');
     ta.setAttribute('autocomplete', 'off');
@@ -207,20 +223,36 @@
     if (wasFocused) ta.focus({ preventScroll: true });
   }
 
+  let isScanning = false;
   function scanAll() {
-    const blocks = document.querySelectorAll(
-      '[data-markdown-root] p, [data-markdown-root] li, [data-markdown-root] h1, ' +
-      '[data-markdown-root] h2, [data-markdown-root] h3, [data-markdown-root] h4, ' +
-      '[data-markdown-root] blockquote'
-    );
-    blocks.forEach(fixBlock);
-    setupInputBox();
+    if (isScanning) return;
+    isScanning = true;
+    try {
+      const globalActiveMerged = new Set();
+      const blocks = document.querySelectorAll(
+        '[data-markdown-root] p, [data-markdown-root] li, [data-markdown-root] h1, ' +
+        '[data-markdown-root] h2, [data-markdown-root] h3, [data-markdown-root] h4, ' +
+        '[data-markdown-root] h5, [data-markdown-root] h6, [data-markdown-root] blockquote, ' +
+        '[data-markdown-root] td, [data-markdown-root] th'
+      );
+      blocks.forEach(b => fixBlock(b, globalActiveMerged));
+
+      // Remove any orphaned merged spans anywhere in the document
+      document.querySelectorAll('span[data-agy-a11y-merged="1"]').forEach(m => {
+        if (!globalActiveMerged.has(m)) m.remove();
+      });
+
+      setupInputBox();
+    } finally {
+      isScanning = false;
+    }
   }
 
   let timer = null;
   function scheduleScan() {
+    if (isScanning) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(scanAll, 300);
+    timer = setTimeout(scanAll, 120);
   }
 
   function ensurePwaManifest() {

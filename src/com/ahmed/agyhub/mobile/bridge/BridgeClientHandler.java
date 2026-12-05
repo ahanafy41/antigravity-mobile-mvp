@@ -45,7 +45,7 @@ public final class BridgeClientHandler {
                     StandardCharsets.UTF_8);
             if ("GET".equals(method) && "/health".equals(path)) {
                 BridgeHttpCodec.sendJson(out, 200,
-                        "{\"ok\":true,\"status\":\"ok\",\"version\":\"0.7.6\",\"port\":" + port + "}");
+                        "{\"ok\":true,\"status\":\"ok\",\"version\":\"0.7.7\",\"port\":" + port + "}");
                 return;
             }
             if (!BridgePolicy.constantTimeEquals(headers.get("authorization"), "Bearer " + authToken)) {
