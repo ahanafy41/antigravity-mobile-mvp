@@ -23,7 +23,7 @@ public final class BrowserBridgeTools {
         String tabId = args.optString("tab_id", "").trim();
         switch (name) {
             case "android_browser_open": return handleOpen(c, args, tabId);
-            case "android_browser_tabs": return BrowserTabsBridgeHandler.handleTabs(c, args);
+            case "android_browser_tabs": return BrowserTabsBridgeHandler.handleTabs(appCtx, c, args);
             case "android_browser_snapshot": return parseJsJson(c.evalJsSync(tabId, BrowserScripts.buildSnapshotJs(
                     BridgePolicy.clampInt(args.optInt("max_elements", 80), 10, 250),
                     BridgePolicy.clampInt(args.optInt("max_text", 8000), 500, 30000)), 10000L));
@@ -34,7 +34,7 @@ public final class BrowserBridgeTools {
                     BridgePolicy.clampInt(args.optInt("amount", 600), 50, 5000)), 5000L));
             case "android_browser_eval": return handleEval(c, args, tabId);
             case "android_browser_screenshot": return handleScreenshot(c, args, tabId);
-            case "android_browser_nav": return BrowserTabsBridgeHandler.handleNav(c, args, tabId);
+            case "android_browser_nav": return BrowserTabsBridgeHandler.handleNav(appCtx, c, args, tabId);
             default: return BridgeJson.err("Unknown browser tool: " + name);
         }
     }
@@ -44,15 +44,16 @@ public final class BrowserBridgeTools {
         if (safeUrl == null) return BridgeJson.err("Invalid or disallowed URL (only http/https supported).");
         long waitMs = BridgePolicy.clampLong(args.optLong("wait_ms", 15000L), 1000L, 45000L);
         Boolean desktopOpt = args.has("desktop_mode") ? Boolean.valueOf(args.optBoolean("desktop_mode", false)) : null;
-        boolean showTab = args.optBoolean("show_tab", false);
-        BrowserTabSession tab = args.optBoolean("new_tab", false)
+        boolean showTab = BrowserPrefs.isAutoShowAgentTab(appCtx);
+        boolean needNew = args.optBoolean("new_tab", false) || (tabId.isEmpty() && !c.hasAgentTab());
+        BrowserTabSession tab = needNew
                 ? c.createTabSync("agent", Boolean.TRUE.equals(desktopOpt), showTab) : c.resolveTab(tabId, true);
-        if (tab == null) return BridgeJson.err(args.optBoolean("new_tab", false)
+        if (tab == null) return BridgeJson.err(needNew
                 ? "Max tabs limit reached (" + BrowserTabPolicy.MAX_TABS + ")." : "Tab not found: " + tabId);
         if (showTab) { c.switchTabSync(tab.id); BrowserRegistry.requestShowTab(); }
         boolean done = c.navigateAndWait(tab, safeUrl, waitMs, desktopOpt);
-        return BridgeJson.ok().put("tab_id", tab.id).put("desktop_mode", tab.desktopMode).put("url", tab.url)
-                .put("title", tab.title).put("loaded", done).put("loading", tab.loading)
+        return BridgeJson.ok().put("tab_id", tab.id).put("desktop_mode", tab.desktopMode).put("shown", showTab)
+                .put("url", tab.url).put("title", tab.title).put("loaded", done).put("loading", tab.loading)
                 .put("error", tab.lastError).put("tab_count", c.listTabs().size());
     }
 

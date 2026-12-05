@@ -14,6 +14,7 @@ final class BrowserTabStore {
 
     synchronized List<BrowserTabSession> snapshotList() { return new ArrayList<>(tabs); }
     synchronized String getActiveTabId() { return activeTabId; }
+    synchronized boolean hasAgentTab() { return findById(agentTabId) != null; }
     synchronized int size() { return tabs.size(); }
 
     synchronized BrowserTabSession findById(String id) {

@@ -7,6 +7,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import com.ahmed.agyhub.mobile.browser.BrowserPrefs;
 
 public final class SettingsMenuScreen {
 
@@ -36,6 +37,14 @@ public final class SettingsMenuScreen {
         addCat(activity, col, "4. الصلاحيات والطاقة (WakeLock، الموقع، الكاميرا، الملفات)", () -> nav.openScreen(4));
         addCat(activity, col, "5. التحكم في الخادم والسجلات والتحديث (OTA)", () -> nav.openScreen(5));
         addCat(activity, col, "6. متجر إضافات أندرويد (17 إضافة ARM64)", nav::openPlugins);
+
+        Button agentTabBtn = UiTheme.makeMenuCategoryButton(activity, BrowserPrefs.statusLabel(activity));
+        agentTabBtn.setOnClickListener(v -> {
+            boolean show = BrowserPrefs.toggleAutoShowAgentTab(activity);
+            agentTabBtn.setText(BrowserPrefs.statusLabel(activity));
+            summaryText.setText(BrowserPrefs.toggleMessage(show));
+        });
+        col.addView(agentTabBtn);
 
         scroll.addView(col);
         this.view = scroll;

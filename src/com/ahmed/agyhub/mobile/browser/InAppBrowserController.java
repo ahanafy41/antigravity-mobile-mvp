@@ -29,6 +29,7 @@ public final class InAppBrowserController {
     public View getView() { return ui.root; }
     public List<BrowserTabSession> listTabs() { return store.snapshotList(); }
     public String getActiveTabId() { return store.getActiveTabId(); }
+    public boolean hasAgentTab() { return store.hasAgentTab(); }
     public BrowserTabSession resolveTab(String tabId, boolean forAgent) { return store.resolve(tabId, forAgent); }
     public boolean canGoBack() { BrowserTabSession t = store.getActiveTab(); return t != null && t.webView.canGoBack(); }
     public void goBack() { BrowserTabSession t = store.getActiveTab(); if (t != null) navAction(t.id, "back"); }

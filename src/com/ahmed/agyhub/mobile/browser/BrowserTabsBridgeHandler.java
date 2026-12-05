@@ -1,5 +1,6 @@
 package com.ahmed.agyhub.mobile.browser;
 
+import android.content.Context;
 import com.ahmed.agyhub.mobile.bridge.BridgeJson;
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
 import com.ahmed.agyhub.mobile.core.BrowserTabPolicy;
@@ -14,12 +15,12 @@ final class BrowserTabsBridgeHandler {
 
     private BrowserTabsBridgeHandler() {}
 
-    static JSONObject handleTabs(InAppBrowserController c, JSONObject args) throws JSONException {
+    static JSONObject handleTabs(Context ctx, InAppBrowserController c, JSONObject args) throws JSONException {
         String action = args.optString("action", "list").trim();
         String tabId = args.optString("tab_id", "").trim();
         switch (action) {
             case "list": return buildTabsList(c, "list");
-            case "new": return handleNew(c, args);
+            case "new": return handleNew(ctx, c, args);
             case "switch": {
                 if (!BrowserTabPolicy.isValidTabId(tabId)) return BridgeJson.err("Valid tab_id is required.");
                 BrowserTabSession s = c.switchTabSync(tabId);
@@ -41,28 +42,29 @@ final class BrowserTabsBridgeHandler {
         }
     }
 
-    static JSONObject handleNav(InAppBrowserController c, JSONObject args, String tabId) throws JSONException {
+    static JSONObject handleNav(Context ctx, InAppBrowserController c, JSONObject args, String tabId) throws JSONException {
         String action = args.optString("action", "status").trim();
         BrowserTabSession t;
+        boolean shown = false;
         if ("desktop_on".equals(action) || "desktop_off".equals(action)) {
             t = c.setDesktopModeSync(tabId, "desktop_on".equals(action), true);
         } else if ("show".equals(action)) {
             t = c.resolveTab(tabId, true);
-            if (t != null) c.switchTabSync(t.id);
-            BrowserRegistry.requestShowTab();
+            shown = BrowserPrefs.isAutoShowAgentTab(ctx);
+            if (shown && t != null) { c.switchTabSync(t.id); BrowserRegistry.requestShowTab(); }
         } else if ("back".equals(action) || "forward".equals(action) || "reload".equals(action)
                 || "clear".equals(action) || "status".equals(action)) {
             t = c.navAction(tabId, action);
         } else return BridgeJson.err("Invalid action: " + action);
         return t == null ? BridgeJson.err("Tab not found: " + tabId)
-                : BridgeJson.ok().put("action", action).put("tab_id", t.id)
+                : BridgeJson.ok().put("action", action).put("tab_id", t.id).put("shown", shown)
                         .put("desktop_mode", t.desktopMode).put("url", t.url)
                         .put("title", t.title).put("loading", t.loading);
     }
 
-    private static JSONObject handleNew(InAppBrowserController c, JSONObject args) throws JSONException {
+    private static JSONObject handleNew(Context ctx, InAppBrowserController c, JSONObject args) throws JSONException {
         boolean desktop = args.optBoolean("desktop_mode", false);
-        boolean activate = args.optBoolean("show_tab", false);
+        boolean activate = BrowserPrefs.isAutoShowAgentTab(ctx);
         BrowserTabSession tab = c.createTabSync("agent", desktop, activate);
         if (tab == null) return BridgeJson.err("Max tabs limit reached (" + BrowserTabPolicy.MAX_TABS + ").");
         if (activate) BrowserRegistry.requestShowTab();
@@ -75,7 +77,7 @@ final class BrowserTabsBridgeHandler {
             loaded = c.navigateAndWait(tab, safeUrl, waitMs, desktop);
         }
         return buildTabsList(c, "new").put("tab_id", tab.id).put("desktop_mode", tab.desktopMode)
-                .put("url", tab.url).put("title", tab.title).put("loaded", loaded);
+                .put("shown", activate).put("url", tab.url).put("title", tab.title).put("loaded", loaded);
     }
 
     static JSONObject buildTabsList(InAppBrowserController c, String action) throws JSONException {

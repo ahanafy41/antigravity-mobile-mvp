@@ -53,7 +53,8 @@ public final class InAppBrowserView {
     }
 
     void attachWebView(WebView webView) {
-        webView.setVisibility(View.GONE);
+        webView.setVisibility(View.INVISIBLE);
+        webView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         webContainer.addView(webView);
     }
 
@@ -64,7 +65,12 @@ public final class InAppBrowserView {
     void showOnlyWebView(WebView active) {
         for (int i = 0; i < webContainer.getChildCount(); i++) {
             View child = webContainer.getChildAt(i);
-            child.setVisibility(child == active ? View.VISIBLE : View.GONE);
+            boolean isActive = child == active;
+            child.setVisibility(isActive ? View.VISIBLE : View.INVISIBLE);
+            child.setImportantForAccessibility(isActive
+                    ? View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                    : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         }
+        if (active != null) active.bringToFront();
     }
 }
