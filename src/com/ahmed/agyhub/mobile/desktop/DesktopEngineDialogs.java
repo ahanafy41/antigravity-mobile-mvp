@@ -28,7 +28,7 @@ public final class DesktopEngineDialogs {
         String ver = DesktopEnginePrefs.getInstalledVersion(a);
         String cpuMode = DesktopEnginePrefs.deviceSupportsDotprod()
                 ? "تشغيل أصلي مباشر (ARMv8.2+)"
-                : "توافق تلقائي عبر qemu-aarch64 (بدون باتشات)";
+                : "تشغيل أصلي فوري عبر libdotprod_compat (بدون qemu وبدون باتشات)";
 
         String info = "المحرك الحالي: " + (isDesktop ? "سطح المكتب (Desktop)" : "CLI Hub (الافتراضي)")
                 + "\nإصدار سطح المكتب المثبّت: " + (installed ? "v" + ver : "غير مثبّت بعد")

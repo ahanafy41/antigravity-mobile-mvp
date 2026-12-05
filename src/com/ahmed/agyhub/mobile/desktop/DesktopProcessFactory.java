@@ -8,9 +8,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Spawns Google's pristine official Linux ARM64 language_server inside Debian PRoot.
- * Uses direct native execution on ARMv8.2+ (dotprod) CPUs, and automatic qemu-aarch64
- * compatibility on ARMv8.0/8.1 CPUs without modifying a single byte of Google's binary.
+ * Spawns Google's pristine official Linux ARM64 language_server natively inside Debian PRoot.
+ * On ARMv8.2+ (dotprod) CPUs it runs untouched; on ARMv8.0/8.1 CPUs it attaches the tiny
+ * LD_PRELOAD libdotprod_compat.so shim for full native speed without modifying Google's binary.
  */
 public final class DesktopProcessFactory {
 
@@ -33,11 +33,9 @@ public final class DesktopProcessFactory {
         if (ver.isEmpty()) ver = "2.38.0";
 
         List<String> args = new ArrayList<>();
-        boolean nativeRun = DesktopEnginePrefs.deviceSupportsDotprod();
-        if (!nativeRun) {
-            args.add("/usr/bin/qemu-aarch64");
-            args.add("-cpu");
-            args.add("max");
+        if (!DesktopEnginePrefs.deviceSupportsDotprod() && DesktopCompatLib.ensureExtracted(ctx)) {
+            args.add("/usr/bin/env");
+            args.add("LD_PRELOAD=" + DesktopCompatLib.LINUX_LIB_PATH);
         }
         args.add(DesktopEnginePrefs.LINUX_LS_PATH);
         args.add("--standalone");

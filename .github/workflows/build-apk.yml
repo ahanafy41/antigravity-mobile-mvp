@@ -42,8 +42,14 @@ jobs:
             tests/CoreUnitTests.java
           java -cp build/test_classes CoreUnitTests
 
-      - name: Install patchelf
-        run: sudo apt-get update && sudo apt-get install -y patchelf
+      - name: Install patchelf and aarch64 cross-compiler
+        run: sudo apt-get update && sudo apt-get install -y patchelf gcc-aarch64-linux-gnu
+
+      - name: Build ARM64 dotprod compatibility shim
+        run: |
+          aarch64-linux-gnu-gcc -shared -fPIC -O2 -s \
+            -o assets/libdotprod_compat.so native/dotprod_compat.c -ldl -lpthread
+          ls -lh assets/libdotprod_compat.so
 
       - name: Restore persistent signing keystore
         env:

@@ -60,14 +60,6 @@ public final class DesktopInstaller {
                 cb.onComplete(true, "محرك سطح المكتب على أحدث إصدار بالفعل (v" + cur + ") — لا حاجة لإعادة التحميل.");
                 return;
             }
-            if (!DesktopEnginePrefs.deviceSupportsDotprod() && !DesktopEnginePrefs.hasQemuAarch64(ctx)) {
-                cb.onProgress("معالج الجهاز يحتاج طبقة التوافق qemu-user، جاري التثبيت التلقائي...");
-                int rc = DesktopShellUtil.runDebianCmd(ctx,
-                        "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends qemu-user");
-                if (rc != 0 || !DesktopEnginePrefs.hasQemuAarch64(ctx)) {
-                    cb.onComplete(false, "فشل تثبيت qemu-user داخل Debian (كود " + rc + ")."); return;
-                }
-            }
             cb.onProgress("جاري تحميل واستخراج Antigravity Desktop v" + rel.version + " بأمان من جوجل...");
             String dir = DesktopEnginePrefs.LINUX_DESKTOP_DIR;
             String cmd = "set -o pipefail; mkdir -p " + dir + "/stage && rm -f " + dir + "/stage/language_server"

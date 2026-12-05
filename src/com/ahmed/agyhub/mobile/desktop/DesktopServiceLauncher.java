@@ -27,8 +27,7 @@ public final class DesktopServiceLauncher {
     public static boolean shouldLaunchDesktop(Service svc, boolean useDebian) {
         return useDebian
                 && DesktopEnginePrefs.isDesktopMode(svc)
-                && DesktopEnginePrefs.isDesktopInstalled(svc)
-                && (DesktopEnginePrefs.deviceSupportsDotprod() || DesktopEnginePrefs.hasQemuAarch64(svc));
+                && DesktopEnginePrefs.isDesktopInstalled(svc);
     }
 
     public static Started start(Service svc, int port, HubReadinessPoller.StopFlag stopFlag) throws IOException {
