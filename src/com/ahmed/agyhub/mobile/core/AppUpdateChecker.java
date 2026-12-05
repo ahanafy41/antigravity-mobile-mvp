@@ -13,17 +13,15 @@ public final class AppUpdateChecker {
         public final String version;
         public final String tagName;
         public final String apkDownloadUrl;
-        public final String assetApiUrl;
         public final String apkName;
         public final long apkSizeBytes;
         public final String releaseNotes;
 
         public ReleaseInfo(String version, String tagName, String apkDownloadUrl,
-                           String assetApiUrl, String apkName, long apkSizeBytes, String releaseNotes) {
+                           String apkName, long apkSizeBytes, String releaseNotes) {
             this.version = version;
             this.tagName = tagName;
             this.apkDownloadUrl = apkDownloadUrl;
-            this.assetApiUrl = assetApiUrl;
             this.apkName = apkName;
             this.apkSizeBytes = apkSizeBytes;
             this.releaseNotes = releaseNotes;
@@ -33,7 +31,6 @@ public final class AppUpdateChecker {
     private static final Pattern TAG_PAT = Pattern.compile("\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
     private static final Pattern BODY_PAT = Pattern.compile("\"body\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
     private static final Pattern NAME_PAT = Pattern.compile("\"name\"\\s*:\\s*\"([^\"]+\\.apk)\"");
-    private static final Pattern API_PAT = Pattern.compile("\"url\"\\s*:\\s*\"(https://api\\.github\\.com/repos/[^\"]+/releases/assets/\\d+)\"");
     private static final Pattern DL_PAT = Pattern.compile("\"browser_download_url\"\\s*:\\s*\"(https://[^\"]+\\.apk)\"");
     private static final Pattern SIZE_PAT = Pattern.compile("\"size\"\\s*:\\s*(\\d+)");
 
@@ -54,7 +51,7 @@ public final class AppUpdateChecker {
         String tagName = tagM.group(1);
 
         int bestRank = -1;
-        String bestName = null, bestUrl = null, bestApi = null;
+        String bestName = null, bestUrl = null;
         long bestSize = 0L;
 
         for (String block : JsonArraySplitter.extractObjects(json, "assets")) {
@@ -69,8 +66,6 @@ public final class AppUpdateChecker {
                 bestRank = rank;
                 bestName = name;
                 bestUrl = dl.group(1);
-                Matcher ap = API_PAT.matcher(block);
-                bestApi = ap.find() ? ap.group(1) : bestUrl;
                 Matcher sz = SIZE_PAT.matcher(block);
                 bestSize = sz.find() ? parseLongSafe(sz.group(1)) : 0L;
             }
@@ -82,7 +77,7 @@ public final class AppUpdateChecker {
                 ? bm.group(1).replace("\\n", "\n").replace("\\r", "").replace("\\\"", "\"")
                 : "";
         return new ReleaseInfo(VersionComparator.normalize(tagName), tagName,
-                bestUrl, bestApi, bestName, bestSize, notes);
+                bestUrl, bestName, bestSize, notes);
     }
 
     private static long parseLongSafe(String s) {

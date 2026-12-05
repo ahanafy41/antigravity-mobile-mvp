@@ -20,13 +20,12 @@ final class UpdateHttpClient {
 
     private UpdateHttpClient() {}
 
-    static HttpResponse fetchJson(String urlStr, String token) throws IOException {
+    static HttpResponse fetchJson(String urlStr) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         try {
             conn.setConnectTimeout(10000); conn.setReadTimeout(15000);
             conn.setRequestProperty("Accept", "application/vnd.github+json");
             conn.setRequestProperty("User-Agent", "Antigravity-Updater");
-            if (token != null && !token.isEmpty()) conn.setRequestProperty("Authorization", "Bearer " + token);
             int code = conn.getResponseCode();
             InputStream is = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
             String body = "";
@@ -41,18 +40,13 @@ final class UpdateHttpClient {
         } finally { conn.disconnect(); }
     }
 
-    static void downloadApk(String urlStr, String token, boolean apiAsset,
-                            File dest, AppUpdateManager.StatusCallback cb) throws IOException {
+    static void downloadApk(String urlStr, File dest, AppUpdateManager.StatusCallback cb) throws IOException {
         String current = urlStr;
         HttpURLConnection conn = null;
         for (int hops = 0; hops < 6; hops++) {
             conn = (HttpURLConnection) new URL(current).openConnection();
             conn.setConnectTimeout(15000); conn.setReadTimeout(45000); conn.setInstanceFollowRedirects(false);
             conn.setRequestProperty("User-Agent", "Antigravity-Updater");
-            if (apiAsset && token != null && current.contains("api.github.com")) {
-                conn.setRequestProperty("Authorization", "Bearer " + token);
-                conn.setRequestProperty("Accept", "application/octet-stream");
-            }
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location"); conn.disconnect();

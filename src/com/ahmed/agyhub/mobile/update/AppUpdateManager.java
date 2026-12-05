@@ -20,7 +20,6 @@ public final class AppUpdateManager {
 
     public static boolean isAutoCheckEnabled(Context ctx) { return UpdatePrefs.isAutoCheckEnabled(ctx); }
     public static void setAutoCheckEnabled(Context ctx, boolean on) { UpdatePrefs.setAutoCheckEnabled(ctx, on); }
-    public static boolean hasGitHubToken(Context ctx) { return UpdatePrefs.hasToken(ctx); }
 
     public static String getCurrentVersionName(Context ctx) {
         try {
@@ -34,10 +33,6 @@ public final class AppUpdateManager {
         checkForUpdates(activity, false, null);
     }
 
-    public static void showTokenConfigDialog(Activity activity, StatusCallback cb) {
-        UpdateDialogHelper.showTokenConfig(activity, cb);
-    }
-
     public static void checkForUpdates(Activity activity, boolean manual, StatusCallback cb) {
         if (busy) { if (manual && cb != null) cb.onStatus("هناك فحص أو تحميل تحديث جارٍ بالفعل."); return; }
         busy = true;
@@ -45,7 +40,7 @@ public final class AppUpdateManager {
         new Thread(() -> {
             try {
                 UpdatePrefs.markCheckedNow(activity);
-                UpdateHttpClient.HttpResponse resp = UpdateHttpClient.fetchJson(REPO_LATEST_URL, UpdatePrefs.getToken(activity));
+                UpdateHttpClient.HttpResponse resp = UpdateHttpClient.fetchJson(REPO_LATEST_URL);
                 if (resp.code != 200) { if (manual && cb != null) cb.onStatus("فشل التحقق (HTTP " + resp.code + ")."); return; }
                 AppUpdateChecker.ReleaseInfo info = AppUpdateChecker.parseGitHubReleaseJson(resp.body);
                 if (info == null) { if (manual && cb != null) cb.onStatus("لم يتم العثور على APK في أحدث إصدار."); return; }
@@ -72,9 +67,7 @@ public final class AppUpdateManager {
                 File[] old = dir.listFiles();
                 if (old != null) for (File f : old) f.delete();
                 File dest = new File(dir, "Antigravity-v" + info.version + ".apk");
-                String token = UpdatePrefs.getToken(act);
-                boolean useApi = token != null && !token.isEmpty() && info.assetApiUrl != null;
-                UpdateHttpClient.downloadApk(useApi ? info.assetApiUrl : info.apkDownloadUrl, useApi ? token : null, useApi, dest, cb);
+                UpdateHttpClient.downloadApk(info.apkDownloadUrl, dest, cb);
                 if (cb != null) cb.onStatus("اكتمل تحميل التحديث! جاري فتح شاشة التثبيت...");
                 act.runOnUiThread(() -> UpdateInstaller.launchInstaller(act, dest, cb));
             } catch (Exception e) { if (cb != null) cb.onStatus("فشل تحميل التحديث: " + e.getMessage()); }

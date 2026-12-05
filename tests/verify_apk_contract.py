@@ -15,7 +15,6 @@ REQUIRED_ENTRIES = [
     "classes.dex",
     "resources.arsc",
     "assets/a11y_fix.js",
-    "assets/web_i18n_ar.js",
     "assets/antigravity_version.txt",
     "assets/plugins_catalog.json",
     "lib/arm64-v8a/libantigravity.so",

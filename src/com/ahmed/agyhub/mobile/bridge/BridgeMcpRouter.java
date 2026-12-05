@@ -26,7 +26,7 @@ public final class BridgeMcpRouter {
             if (id != null) resp.put("id", id);
 
             if ("initialize".equals(method)) {
-                JSONObject info = new JSONObject().put("name", "android-bridge").put("version", "0.7.7");
+                JSONObject info = new JSONObject().put("name", "android-bridge").put("version", "0.7.8");
                 JSONObject result = new JSONObject().put("protocolVersion", "2024-11-05")
                         .put("capabilities", new JSONObject().put("tools", new JSONObject()))
                         .put("serverInfo", info);

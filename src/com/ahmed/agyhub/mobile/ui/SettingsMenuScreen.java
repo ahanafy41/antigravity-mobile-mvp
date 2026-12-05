@@ -37,16 +37,6 @@ public final class SettingsMenuScreen {
         addCat(activity, col, "5. التحكم في الخادم والسجلات والتحديث (OTA)", () -> nav.openScreen(5));
         addCat(activity, col, "6. متجر إضافات أندرويد (17 إضافة ARM64)", nav::openPlugins);
 
-        Button i18nBtn = UiTheme.makeMenuCategoryButton(activity, WebI18nInjector.statusLabel(activity));
-        i18nBtn.setOnClickListener(v -> {
-            boolean enabled = WebI18nInjector.toggle(activity);
-            i18nBtn.setText(WebI18nInjector.statusLabel(activity));
-            summaryText.setText(enabled
-                    ? "تم تفعيل تعريب واجهة الويب (أعد تحميل صفحة أنتي جرافيتي لتطبيق التغيير)."
-                    : "تم تعطيل تعريب واجهة الويب (أعد تحميل صفحة أنتي جرافيتي لتطبيق التغيير).");
-        });
-        col.addView(i18nBtn);
-
         scroll.addView(col);
         this.view = scroll;
     }

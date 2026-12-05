@@ -22,7 +22,7 @@ import java.util.Deque;
 public final class SettingsServerScreen {
 
     public final View view;
-    private final Button engineBtn, autoUpdateToggleBtn, updateTokenBtn;
+    private final Button engineBtn, autoUpdateToggleBtn;
 
     public SettingsServerScreen(Activity activity, Runnable onBack, SettingsController.Host host,
                                 SettingsDialogs.StatusCallback statusCb, Runnable onRefresh) {
@@ -64,8 +64,6 @@ public final class SettingsServerScreen {
             statusCb.onStatus("الفحص التلقائي للتحديثات: " + (next ? "مفعّل" : "معطّل"));
             onRefresh.run();
         });
-        updateTokenBtn = addBtn(activity, col, "توكن GitHub للتحديث", UiTheme.BTN,
-                () -> AppUpdateManager.showTokenConfigDialog(activity, msg -> { statusCb.onStatus(msg); onRefresh.run(); }));
 
         col.addView(logText);
         scroll.addView(col);
@@ -79,7 +77,6 @@ public final class SettingsServerScreen {
     public void refresh(Activity a) {
         engineBtn.setText(DesktopEngineDialogs.getButtonLabel(a));
         autoUpdateToggleBtn.setText("الفحص التلقائي للتحديثات عند الفتح: " + (AppUpdateManager.isAutoCheckEnabled(a) ? "مفعّل" : "معطّل"));
-        updateTokenBtn.setText("توكن GitHub للتحديث: " + (AppUpdateManager.hasGitHubToken(a) ? "محفوظ (اضغط للتعديل)" : "غير محفوظ (للمستودع الخاص)"));
     }
 
     private static String readLogTail(Activity a, int maxLines) {
