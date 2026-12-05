@@ -4,6 +4,7 @@ import com.ahmed.agyhub.mobile.core.BrowserJsCodec;
 import com.ahmed.agyhub.mobile.core.BrowserTabPolicy;
 import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
 import com.ahmed.agyhub.mobile.core.DesktopReleaseParser;
+import com.ahmed.agyhub.mobile.core.FileManagerPolicy;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
 import com.ahmed.agyhub.mobile.core.PluginCatalogParser;
 import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
@@ -31,6 +32,7 @@ public final class CoreUnitTests {
         testBrowserUrlPolicy();
         testBrowserTabPolicy();
         testDesktopReleaseParser();
+        testFileManagerPolicy();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
 
@@ -234,6 +236,35 @@ public final class CoreUnitTests {
                 DesktopReleaseParser.parseOpenUrlLine("ANTIGRAVITY_OPEN_URL: https://accounts.google.com/o/oauth2/auth?x=1")), "open url parsed");
         check(DesktopReleaseParser.cpuSupportsDotprod("Features\t: fp asimd asimddp crc32\n"), "dotprod present");
         check(!DesktopReleaseParser.cpuSupportsDotprod("Features\t: fp asimd crc32 atomics\n"), "dotprod absent");
+    }
+
+    private static void testFileManagerPolicy() {
+        check(FileManagerPolicy.isValidEntryName("notes.txt"), "valid file name");
+        check(FileManagerPolicy.isValidEntryName(".env"), "valid dotfile");
+        check(!FileManagerPolicy.isValidEntryName(""), "empty name rejected");
+        check(!FileManagerPolicy.isValidEntryName(".."), "dotdot rejected");
+        check(!FileManagerPolicy.isValidEntryName("a/b"), "slash rejected");
+        check(!FileManagerPolicy.isValidEntryName("bad\0name"), "null byte rejected");
+
+        String rf = "/data/user/0/com.ahmed.agyhub.mobile/files/debian-rootfs";
+        String sd = "/storage/emulated/0";
+        String ext = "/storage/9C33-6BBD";
+        check("/root/app.py".equals(FileManagerPolicy.toLinuxPath(rf + "/root/app.py", rf, sd, ext)), "rootfs path mapped");
+        check("/".equals(FileManagerPolicy.toLinuxPath(rf, rf, sd, ext)), "rootfs root mapped");
+        check("/sdcard/Download".equals(FileManagerPolicy.toLinuxPath(sd + "/Download", rf, sd, ext)), "sdcard path mapped");
+        check("/ext_sd/books".equals(FileManagerPolicy.toLinuxPath(ext + "/books", rf, sd, ext)), "ext_sd path mapped");
+
+        check("512 بايت".equals(FileManagerPolicy.formatSizeArabic(512)), "format bytes");
+        check("2.0 كيلوبايت".equals(FileManagerPolicy.formatSizeArabic(2048)), "format kb");
+        check(FileManagerPolicy.isLikelyTextFile("Main.java", null), "java is text");
+        check(!FileManagerPolicy.isLikelyTextFile("bin.so", new byte[]{0x7f, 'E', 'L', 'F', 0}), "elf binary detected");
+        check(FileManagerPolicy.isLikelyTextFile("README", "hello\nworld".getBytes(StandardCharsets.UTF_8)), "utf8 text detected");
+
+        List<String> lines = FileManagerPolicy.splitLines("a\r\nb\nc");
+        check(lines.size() == 3 && "b".equals(lines.get(1)), "splitLines CRLF");
+        check("a\nb\nc".equals(FileManagerPolicy.joinLines(lines)), "joinLines roundtrip");
+        check("سطر 2: (سطر فارغ)".equals(FileManagerPolicy.formatLineLabel(2, "")), "format empty line label");
+        check("سطر 1: hi".equals(FileManagerPolicy.formatLineLabel(1, "hi")), "format non-empty line label");
     }
 
     private static void check(boolean condition, String label) {

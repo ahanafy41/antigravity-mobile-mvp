@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import com.ahmed.agyhub.mobile.browser.*;
+import com.ahmed.agyhub.mobile.files.FileManagerController;
 import com.ahmed.agyhub.mobile.ui.*;
 import com.ahmed.agyhub.mobile.update.AppUpdateManager;
 import java.lang.ref.WeakReference;
@@ -15,15 +16,11 @@ public class MainActivity extends Activity implements HubWebController.Host {
     private static volatile WeakReference<Activity> foregroundActivityRef = new WeakReference<>(null);
     public static Activity getForegroundActivity() { return foregroundActivityRef.get(); }
 
-    private MainTabBar tabBar;
-    private View mainContentFrame;
-    private FirstRunSetupPane setupPane;
+    private MainTabBar tabBar; private View mainContentFrame; private FirstRunSetupPane setupPane;
     private final FirstRunInstaller firstRunInstaller = new FirstRunInstaller();
-    private HubWebController hubController;
-    private InAppBrowserController browserController;
-    private TerminalController terminalController;
-    private SettingsController settingsController;
-    private HubBroadcastReceiver hubReceiver;
+    private HubWebController hubController; private InAppBrowserController browserController;
+    private TerminalController terminalController; private FileManagerController filesController;
+    private SettingsController settingsController; private HubBroadcastReceiver hubReceiver;
     private boolean hadAllFilesPermission = false;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
@@ -40,7 +37,7 @@ public class MainActivity extends Activity implements HubWebController.Host {
             hadAllFilesPermission = true; Toast.makeText(this, "تم تفعيل إذن الملفات، جاري إعادة التشغيل", Toast.LENGTH_SHORT).show();
             AppControlHelper.relaunch(this, terminalController); return;
         }
-        hadAllFilesPermission = now; settingsController.refreshState();
+        hadAllFilesPermission = now; settingsController.refreshState(); filesController.refresh();
     }
     @Override protected void onPause() { if (foregroundActivityRef.get() == this) foregroundActivityRef = new WeakReference<>(null); super.onPause(); }
     private void buildUi() {
@@ -53,11 +50,11 @@ public class MainActivity extends Activity implements HubWebController.Host {
         mainContentFrame = content; hubController = new HubWebController(this, this);
         browserController = new InAppBrowserController(this);
         BrowserRegistry.register(browserController, () -> runOnUiThread(() -> selectTab(1)));
-        terminalController = new TerminalController(this);
+        terminalController = new TerminalController(this); filesController = new FileManagerController(this);
         MainSettingsHost sHost = new MainSettingsHost(this, terminalController, hubController, () -> selectTab(0));
         settingsController = new SettingsController(this, sHost); sHost.setSettingsController(settingsController);
-        content.addView(hubController.getView()); content.addView(browserController.getView());
-        content.addView(terminalController.getView()); content.addView(settingsController.getView());
+        content.addView(hubController.getView()); content.addView(browserController.getView()); content.addView(terminalController.getView());
+        content.addView(filesController.getView()); content.addView(settingsController.getView());
         root.addView(content); tabBar = new MainTabBar(this, this::selectTab, settingsController::showMainMenu);
         root.addView(tabBar.view); setContentView(root); selectTab(0);
     }
@@ -75,9 +72,9 @@ public class MainActivity extends Activity implements HubWebController.Host {
         });
     }
     private void selectTab(int idx) {
-        View[] tabs = { hubController.getView(), browserController.getView(), terminalController.getView(), settingsController.getView() };
+        View[] tabs = { hubController.getView(), browserController.getView(), terminalController.getView(), filesController.getView(), settingsController.getView() };
         for (int i = 0; i < tabs.length; i++) tabs[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
-        tabBar.setSelected(idx); if (idx == 3) settingsController.refreshState();
+        tabBar.setSelected(idx); if (idx == 3) filesController.refresh(); else if (idx == 4) settingsController.refreshState();
     }
     @Override public void onRestartHubRequested() { AppControlHelper.startHubService(this, true); }
     @Override public void onRequestMicPermissionForWeb() { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PermissionRequester.REQ_MIC_FOR_WEB); }
@@ -89,12 +86,13 @@ public class MainActivity extends Activity implements HubWebController.Host {
     @Override public void onBackPressed() {
         if (setupPane.view.getVisibility() == View.VISIBLE || (hubController.getView().getVisibility() == View.VISIBLE && !hubController.canGoBack())) moveTaskToBack(true);
         else if (settingsController.getView().getVisibility() == View.VISIBLE && settingsController.handleBack()) return;
+        else if (filesController.getView().getVisibility() == View.VISIBLE && filesController.handleBack()) return;
         else if (browserController.getView().getVisibility() == View.VISIBLE && browserController.canGoBack()) browserController.goBack();
         else if (hubController.getView().getVisibility() == View.VISIBLE && hubController.canGoBack()) hubController.goBack();
         else selectTab(0);
     }
     @Override protected void onDestroy() {
-        terminalController.stopActiveCommand(); try { unregisterReceiver(hubReceiver); } catch (IllegalArgumentException ignored) {}
+        terminalController.stopActiveCommand(); filesController.destroy(); try { unregisterReceiver(hubReceiver); } catch (IllegalArgumentException ignored) {}
         browserController.destroy(); hubController.destroy(); super.onDestroy();
     }
 }
