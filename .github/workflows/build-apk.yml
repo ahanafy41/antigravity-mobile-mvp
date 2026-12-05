@@ -156,11 +156,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           AGY_VER="$(cat assets/antigravity_version.txt | tr -d '[:space:]')"
-          cp dist/Antigravity-MVP.apk dist/Antigravity-v0.7.2.apk
-          if gh release view v0.7.2 >/dev/null 2>&1; then
-            gh release upload v0.7.2 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.2.apk --clobber
+          APP_VER="$(python3 -c 'import re,pathlib; m=re.search(r"android:versionName=\"([^\"]+)\"", pathlib.Path("AndroidManifest.xml").read_text()); print(m.group(1))')"
+          TAG="v${APP_VER}"
+          cp dist/Antigravity-MVP.apk "dist/Antigravity-${TAG}.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/Antigravity-MVP.apk "dist/Antigravity-${TAG}.apk" --clobber
           else
-            gh release create v0.7.2 dist/Antigravity-MVP.apk dist/Antigravity-v0.7.2.apk \
-              --title "Antigravity v0.7.2" \
-              --notes "Clean Arabic WebView localization with RTL/LTR isolation, Arabic typography, and settings toggle (Antigravity CLI v${AGY_VER})."
+            gh release create "$TAG" dist/Antigravity-MVP.apk "dist/Antigravity-${TAG}.apk" \
+              --title "Antigravity ${TAG}" \
+              --notes "Antigravity ${TAG} (Antigravity CLI v${AGY_VER})."
           fi

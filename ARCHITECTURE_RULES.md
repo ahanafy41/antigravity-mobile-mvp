@@ -74,3 +74,10 @@
    - التأكد من صحة التوقيع v2/v3 بالـ Keystore الثابت.
 3. **بوابة عقد الـ APK (`tests/verify_apk_contract.py`):**
    - التحقق من سلامة الـ ZIP، عدم ضغط `resources.arsc`، وجود الـ 8 مكتبات `arm64-v8a`، والصلاحيات والـ Providers وملفات `assets/` المطلوبة.
+
+---
+
+## 7. قاعدة تزامن إصدار التطبيق مع تحديثات Antigravity CLI
+
+- **أي تحديث في نسخة `antigravity` CLI الرسمية يستلزم فوراً رفع إصدار التطبيق** (`android:versionCode` و `android:versionName` في `AndroidManifest.xml`) وتحديث `assets/antigravity_version.txt` ونشر GitHub Release جديد برقم الإصدار الجديد (مثل `v0.7.3`).
+- **يُحظر** رفع بناء CLI جديد على نفس الـ Release Tag القديم، لأن `AppUpdateManager` يقارن `versionName` الخاص بالتطبيق مع `tag_name` على GitHub Releases؛ وبالتالي لن يرى المستخدم التحديث داخل التطبيق إلا إذا ارتفع إصدار التطبيق نفسه.
