@@ -4,11 +4,9 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.Toast;
+import android.view.*;
+import android.widget.*;
+import com.ahmed.agyhub.mobile.browser.*;
 import com.ahmed.agyhub.mobile.ui.*;
 import com.ahmed.agyhub.mobile.update.AppUpdateManager;
 import java.lang.ref.WeakReference;
@@ -22,6 +20,7 @@ public class MainActivity extends Activity implements HubWebController.Host {
     private FirstRunSetupPane setupPane;
     private final FirstRunInstaller firstRunInstaller = new FirstRunInstaller();
     private HubWebController hubController;
+    private InAppBrowserController browserController;
     private TerminalController terminalController;
     private SettingsController settingsController;
     private HubBroadcastReceiver hubReceiver;
@@ -52,14 +51,16 @@ public class MainActivity extends Activity implements HubWebController.Host {
         setupPane.view.setVisibility(View.GONE); root.addView(setupPane.view);
         FrameLayout content = new FrameLayout(this); content.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         mainContentFrame = content; hubController = new HubWebController(this, this);
+        browserController = new InAppBrowserController(this);
+        BrowserRegistry.register(browserController, () -> runOnUiThread(() -> selectTab(1)));
         terminalController = new TerminalController(this);
         MainSettingsHost sHost = new MainSettingsHost(this, terminalController, hubController, () -> selectTab(0));
         settingsController = new SettingsController(this, sHost); sHost.setSettingsController(settingsController);
-        content.addView(hubController.getView()); content.addView(terminalController.getView()); content.addView(settingsController.getView());
+        content.addView(hubController.getView()); content.addView(browserController.getView());
+        content.addView(terminalController.getView()); content.addView(settingsController.getView());
         root.addView(content); tabBar = new MainTabBar(this, this::selectTab, settingsController::showMainMenu);
         root.addView(tabBar.view); setContentView(root); selectTab(0);
     }
-
     private void showFirstRunPrompt() {
         setupPane.view.setVisibility(View.VISIBLE); tabBar.view.setVisibility(View.GONE); mainContentFrame.setVisibility(View.GONE);
         setupPane.resetPrompt(); SettingsDialogs.showFirstRunWelcomeDialog(this, this::startInstall, () -> enterMainWorkspace(false));
@@ -73,13 +74,11 @@ public class MainActivity extends Activity implements HubWebController.Host {
             settingsController.refreshState(); AppUpdateManager.checkSilentlyIfDue(this);
         });
     }
-    private void selectTab(int index) {
-        hubController.getView().setVisibility(index == 0 ? View.VISIBLE : View.GONE);
-        terminalController.getView().setVisibility(index == 1 ? View.VISIBLE : View.GONE);
-        settingsController.getView().setVisibility(index == 2 ? View.VISIBLE : View.GONE);
-        tabBar.setSelected(index); if (index == 2) settingsController.refreshState();
+    private void selectTab(int idx) {
+        View[] tabs = { hubController.getView(), browserController.getView(), terminalController.getView(), settingsController.getView() };
+        for (int i = 0; i < tabs.length; i++) tabs[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
+        tabBar.setSelected(idx); if (idx == 3) settingsController.refreshState();
     }
-
     @Override public void onRestartHubRequested() { AppControlHelper.startHubService(this, true); }
     @Override public void onRequestMicPermissionForWeb() { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PermissionRequester.REQ_MIC_FOR_WEB); }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
@@ -90,11 +89,12 @@ public class MainActivity extends Activity implements HubWebController.Host {
     @Override public void onBackPressed() {
         if (setupPane.view.getVisibility() == View.VISIBLE || (hubController.getView().getVisibility() == View.VISIBLE && !hubController.canGoBack())) moveTaskToBack(true);
         else if (settingsController.getView().getVisibility() == View.VISIBLE && settingsController.handleBack()) return;
+        else if (browserController.getView().getVisibility() == View.VISIBLE && browserController.canGoBack()) browserController.goBack();
         else if (hubController.getView().getVisibility() == View.VISIBLE && hubController.canGoBack()) hubController.goBack();
         else selectTab(0);
     }
     @Override protected void onDestroy() {
         terminalController.stopActiveCommand(); try { unregisterReceiver(hubReceiver); } catch (IllegalArgumentException ignored) {}
-        hubController.destroy(); super.onDestroy();
+        browserController.destroy(); hubController.destroy(); super.onDestroy();
     }
 }

@@ -12,7 +12,7 @@ public final class MainTabBar {
     }
 
     public final View view;
-    private final Button hubBtn, termBtn, settingsBtn;
+    private final Button hubBtn, browserBtn, termBtn, settingsBtn;
 
     public MainTabBar(Activity a, OnSelect onSelect, Runnable onSettingsReset) {
         LinearLayout bar = new LinearLayout(a);
@@ -21,17 +21,20 @@ public final class MainTabBar {
         bar.setPadding(UiTheme.dp(a, 4), UiTheme.dp(a, 6), UiTheme.dp(a, 4), UiTheme.dp(a, 6));
 
         hubBtn = UiTheme.makeTabButton(a, "أنتي جرافيتي", "تبويب واجهة أنتي جرافيتي الرئيسية");
+        browserBtn = UiTheme.makeTabButton(a, "المتصفح", "تبويب المتصفح الداخلي المدمج بدون كروم");
         termBtn = UiTheme.makeTabButton(a, "التيرمينال", "تبويب تيرمينال لينكس وجلسات tmux");
         settingsBtn = UiTheme.makeTabButton(a, "الإعدادات", "تبويب أقسام الإعدادات المنظمة");
 
         hubBtn.setOnClickListener(v -> onSelect.onTabSelected(0));
-        termBtn.setOnClickListener(v -> onSelect.onTabSelected(1));
+        browserBtn.setOnClickListener(v -> onSelect.onTabSelected(1));
+        termBtn.setOnClickListener(v -> onSelect.onTabSelected(2));
         settingsBtn.setOnClickListener(v -> {
-            onSelect.onTabSelected(2);
+            onSelect.onTabSelected(3);
             onSettingsReset.run();
         });
 
         bar.addView(hubBtn);
+        bar.addView(browserBtn);
         bar.addView(termBtn);
         bar.addView(settingsBtn);
         this.view = bar;
@@ -39,8 +42,9 @@ public final class MainTabBar {
 
     public void setSelected(int index) {
         style(hubBtn, index == 0);
-        style(termBtn, index == 1);
-        style(settingsBtn, index == 2);
+        style(browserBtn, index == 1);
+        style(termBtn, index == 2);
+        style(settingsBtn, index == 3);
     }
 
     private static void style(Button b, boolean sel) {

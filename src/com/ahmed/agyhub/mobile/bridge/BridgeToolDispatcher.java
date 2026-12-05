@@ -1,7 +1,8 @@
 package com.ahmed.agyhub.mobile.bridge;
 
 import android.content.Context;
-
+import com.ahmed.agyhub.mobile.browser.BrowserBridgeTools;
+import com.ahmed.agyhub.mobile.browser.BrowserToolSchemas;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -22,6 +23,7 @@ public final class BridgeToolDispatcher {
     private final WifiTools wifi;
     private final DialogTool dialog;
     private final AppLauncherTools apps;
+    private final BrowserBridgeTools browser;
 
     public BridgeToolDispatcher(Context ctx) {
         Context app = ctx.getApplicationContext();
@@ -39,6 +41,7 @@ public final class BridgeToolDispatcher {
         this.wifi = new WifiTools(app);
         this.dialog = new DialogTool(app);
         this.apps = new AppLauncherTools(app);
+        this.browser = new BrowserBridgeTools(app);
     }
 
     public void shutdown() {
@@ -47,6 +50,7 @@ public final class BridgeToolDispatcher {
     }
 
     public JSONObject invoke(String name, JSONObject args) throws JSONException {
+        if (name != null && name.startsWith("android_browser_")) return browser.invoke(name, args);
         switch (name) {
             case "android_battery_status": return batteryNet.getBatteryStatus();
             case "android_network_status": return batteryNet.getNetworkStatus();
@@ -83,6 +87,7 @@ public final class BridgeToolDispatcher {
         HardwareSchemas.append(tools);
         Phase2Schemas.append(tools);
         Phase3Schemas.append(tools);
+        BrowserToolSchemas.append(tools);
         return tools;
     }
 }

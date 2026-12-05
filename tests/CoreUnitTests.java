@@ -1,5 +1,7 @@
 import com.ahmed.agyhub.mobile.core.AppUpdateChecker;
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
+import com.ahmed.agyhub.mobile.core.BrowserJsCodec;
+import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
 import com.ahmed.agyhub.mobile.core.PluginCatalogParser;
 import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
@@ -24,6 +26,7 @@ public final class CoreUnitTests {
         testSetupProgressFormatter();
         testAppUpdateChecker();
         testPluginCatalogParser();
+        testBrowserUrlPolicy();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
 
@@ -169,6 +172,23 @@ public final class CoreUnitTests {
         check("agy-office-studio".equals(list.get(0).id), "plugin 0 id");
         check(list.get(0).sizeBytes == 531186L, "plugin 0 size");
         check("github".equals(list.get(1).id), "plugin 1 id");
+    }
+
+    private static void testBrowserUrlPolicy() {
+        check("https://example.com".equals(BrowserUrlPolicy.normalizeHttpUrl("example.com")), "bare domain -> https");
+        check("https://example.com/a?b=1".equals(BrowserUrlPolicy.normalizeHttpUrl("https://example.com/a?b=1")), "https kept");
+        check("http://127.0.0.1:7681/apps".equals(BrowserUrlPolicy.normalizeHttpUrl("127.0.0.1:7681/apps")), "loopback -> http");
+        check("http://localhost:3000".equals(BrowserUrlPolicy.normalizeHttpUrl("localhost:3000")), "localhost -> http");
+        check(BrowserUrlPolicy.normalizeHttpUrl("javascript:alert(1)") == null, "javascript blocked");
+        check(BrowserUrlPolicy.normalizeHttpUrl("file:///etc/passwd") == null, "file blocked");
+        check(BrowserUrlPolicy.normalizeHttpUrl("content://settings/system") == null, "content blocked");
+        check(BrowserUrlPolicy.normalizeHttpUrl("data:text/html,hi") == null, "data blocked");
+        check(BrowserUrlPolicy.normalizeHttpUrl("  ") == null, "blank blocked");
+        check(BrowserUrlPolicy.normalizeHttpUrl("https://bad\nurl.com") == null, "control char blocked");
+        check("a\\'b\\\"c\\nd".equals(BrowserJsCodec.escapeJsString("a'b\"c\nd")), "escapeJsString");
+        check("hello\n\"world\"".equals(BrowserJsCodec.unquoteEvalResult("\"hello\\n\\\"world\\\"\"")), "unquoteEvalResult string");
+        check("".equals(BrowserJsCodec.unquoteEvalResult("null")), "unquoteEvalResult null");
+        check("{\"ok\":true}".equals(BrowserJsCodec.unquoteEvalResult("{\"ok\":true}")), "unquoteEvalResult json");
     }
 
     private static void check(boolean condition, String label) {
