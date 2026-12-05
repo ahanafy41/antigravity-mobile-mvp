@@ -4,3 +4,4 @@ dist/
 *.keystore
 *.so
 *.gz
+*.md
