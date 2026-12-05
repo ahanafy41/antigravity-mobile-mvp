@@ -32,7 +32,7 @@ final class InAppBrowserToolbar {
 
         urlInput = new EditText(a);
         urlInput.setHint("اكتب رابط موقع مثل example.com");
-        urlInput.setHintTextColor(UiTheme.TEXT_MUTED);
+        urlInput.setHintTextColor(UiTheme.MUTED);
         urlInput.setTextColor(UiTheme.TEXT);
         urlInput.setBackgroundColor(UiTheme.BG);
         urlInput.setSingleLine(true);

@@ -38,7 +38,7 @@ public final class InAppBrowserView {
         root.addView(toolbar.view);
 
         statusText = new TextView(a);
-        statusText.setTextColor(UiTheme.TEXT_MUTED);
+        statusText.setTextColor(UiTheme.MUTED);
         statusText.setBackgroundColor(UiTheme.BG);
         statusText.setTextSize(12);
         statusText.setPadding(UiTheme.dp(a, 10), UiTheme.dp(a, 4), UiTheme.dp(a, 10), UiTheme.dp(a, 4));
