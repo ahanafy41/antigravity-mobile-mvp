@@ -11,24 +11,27 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import com.ahmed.agyhub.mobile.ui.UiTheme;
 
-/** Accessible RTL top toolbar (navigation buttons + URL bar) for the built-in browser. */
+/** Accessible RTL top toolbar (navigation, desktop toggle, and URL bar) for the built-in browser. */
 final class InAppBrowserToolbar {
 
     final LinearLayout view;
     final EditText urlInput;
+    final Button desktopBtn;
 
     InAppBrowserToolbar(Activity a, Runnable onBack, Runnable onForward,
-                        Runnable onReload, Runnable onGo) {
+                        Runnable onReload, Runnable onToggleDesktop, Runnable onGo) {
         view = new LinearLayout(a);
         view.setOrientation(LinearLayout.HORIZONTAL);
         view.setBackgroundColor(UiTheme.SURFACE);
         view.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = UiTheme.dp(a, 6);
+        int pad = UiTheme.dp(a, 4);
         view.setPadding(pad, pad, pad, pad);
 
         view.addView(makeNavBtn(a, "رجوع", "الرجوع للصفحة السابقة", onBack));
         view.addView(makeNavBtn(a, "تقدم", "الانتقال للصفحة التالية", onForward));
         view.addView(makeNavBtn(a, "تحديث", "إعادة تحميل الصفحة", onReload));
+        desktopBtn = makeNavBtn(a, "موبايل", "وضع الموبايل. اضغط للتبديل إلى وضع سطح المكتب", onToggleDesktop);
+        view.addView(desktopBtn);
 
         urlInput = new EditText(a);
         urlInput.setHint("اكتب رابط موقع مثل example.com");
@@ -40,7 +43,7 @@ final class InAppBrowserToolbar {
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         urlInput.setImeOptions(EditorInfo.IME_ACTION_GO);
         urlInput.setMinHeight(UiTheme.dp(a, 48));
-        urlInput.setPadding(UiTheme.dp(a, 10), UiTheme.dp(a, 8), UiTheme.dp(a, 10), UiTheme.dp(a, 8));
+        urlInput.setPadding(UiTheme.dp(a, 8), UiTheme.dp(a, 6), UiTheme.dp(a, 8), UiTheme.dp(a, 6));
         urlInput.setContentDescription("شريط عنوان المتصفح الداخلي");
         urlInput.setOnEditorActionListener((v, id, ev) -> {
             if (id == EditorInfo.IME_ACTION_GO || id == EditorInfo.IME_ACTION_DONE) {
@@ -49,10 +52,19 @@ final class InAppBrowserToolbar {
             return false;
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.setMargins(UiTheme.dp(a, 4), 0, UiTheme.dp(a, 4), 0);
+        lp.setMargins(UiTheme.dp(a, 3), 0, UiTheme.dp(a, 3), 0);
         urlInput.setLayoutParams(lp);
         view.addView(urlInput);
         view.addView(makeNavBtn(a, "انتقال", "فتح الرابط في المتصفح الداخلي", onGo));
+    }
+
+    void setDesktopActive(boolean desktop) {
+        desktopBtn.setText(desktop ? "ديسكتوب" : "موبايل");
+        desktopBtn.setBackgroundColor(desktop ? UiTheme.PRIMARY : UiTheme.BTN);
+        desktopBtn.setSelected(desktop);
+        desktopBtn.setContentDescription(desktop
+                ? "وضع سطح المكتب مفعّل. اضغط للتبديل إلى وضع الموبايل"
+                : "وضع الموبايل مفعّل. اضغط للتبديل إلى وضع سطح المكتب");
     }
 
     private static Button makeNavBtn(Activity a, String label, String desc, Runnable action) {
@@ -60,7 +72,7 @@ final class InAppBrowserToolbar {
         b.setText(label); b.setContentDescription(desc); b.setAllCaps(false);
         b.setTextColor(UiTheme.TEXT); b.setBackgroundColor(UiTheme.BTN);
         b.setMinHeight(UiTheme.dp(a, 48)); b.setMinWidth(UiTheme.dp(a, 48));
-        b.setPadding(UiTheme.dp(a, 8), UiTheme.dp(a, 4), UiTheme.dp(a, 8), UiTheme.dp(a, 4));
+        b.setPadding(UiTheme.dp(a, 6), UiTheme.dp(a, 4), UiTheme.dp(a, 6), UiTheme.dp(a, 4));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, UiTheme.dp(a, 48));
         lp.setMargins(UiTheme.dp(a, 2), 0, UiTheme.dp(a, 2), 0);

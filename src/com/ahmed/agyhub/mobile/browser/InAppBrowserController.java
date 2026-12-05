@@ -2,86 +2,92 @@ package com.ahmed.agyhub.mobile.browser;
 
 import android.app.Activity;
 import android.view.View;
-import android.webkit.CookieManager;
-import com.ahmed.agyhub.mobile.core.BrowserJsCodec;
+import com.ahmed.agyhub.mobile.core.BrowserTabPolicy;
 import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
 import java.io.File;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.List;
 
-/** Thread-safe controller for the built-in Android WebView browser tab. */
+/** Thread-safe multi-tab controller for the built-in Android WebView browser. */
 public final class InAppBrowserController {
 
     private final Activity activity;
     private final InAppBrowserView ui;
-    private volatile String currentUrl = "", currentTitle = "", lastError = "";
-    private volatile boolean loading = false;
-    private volatile CountDownLatch loadLatch;
+    private final BrowserTabStore store = new BrowserTabStore();
+    private final BrowserTabSession.Events tabEvents = this::handleTabUpdated;
 
     public InAppBrowserController(Activity activity) {
         this.activity = activity;
-        this.ui = new InAppBrowserView(activity, this::goBack, this::goForward, this::reload, this::loadFromBar);
-        InAppBrowserClients.attach(ui.webView, new InAppBrowserClients.Hooks() {
-            @Override public void onStart(String url) {
-                loading = true; lastError = ""; currentUrl = url;
-                ui.urlInput.setText(currentUrl); ui.statusText.setText("جاري التحميل: " + currentUrl);
-            }
-            @Override public void onFinish(String url, String title) {
-                loading = false; if (!url.isEmpty()) currentUrl = url; currentTitle = title;
-                ui.urlInput.setText(currentUrl);
-                ui.statusText.setText(title.isEmpty() ? "تم تحميل الصفحة" : "تم التحميل: " + title);
-                CountDownLatch l = loadLatch; if (l != null) l.countDown();
-            }
-            @Override public void onError(String msg) {
-                lastError = msg; ui.statusText.setText("خطأ في التحميل: " + msg);
-                CountDownLatch l = loadLatch; if (l != null) l.countDown();
-            }
-            @Override public void onTitle(String title) { currentTitle = title; }
-        });
+        this.ui = new InAppBrowserView(activity, this::goBack, this::goForward, this::reload,
+                this::toggleActiveDesktop, this::loadFromBar, new BrowserTabBarView.Listener() {
+                    @Override public void onNewTab() { onUserNewTab(); }
+                    @Override public void onSelectTab(String id) { store.switchOnUi(id, ui); }
+                    @Override public void onCloseTab(String id) { store.closeOnUi(id, activity, tabEvents, ui); }
+                });
+        store.createOnUi(activity, "user", false, true, tabEvents, ui);
     }
 
     public View getView() { return ui.root; }
-    public String getCurrentUrl() { return currentUrl; }
-    public String getCurrentTitle() { return currentTitle; }
-    public String getLastError() { return lastError; }
-    public boolean isLoading() { return loading; }
-    public boolean canGoBack() { return ui.webView.canGoBack(); }
-    public void goBack() { activity.runOnUiThread(() -> { if (ui.webView.canGoBack()) ui.webView.goBack(); }); }
-    public void goForward() { activity.runOnUiThread(() -> { if (ui.webView.canGoForward()) ui.webView.goForward(); }); }
-    public void reload() { activity.runOnUiThread(ui.webView::reload); }
+    public List<BrowserTabSession> listTabs() { return store.snapshotList(); }
+    public String getActiveTabId() { return store.getActiveTabId(); }
+    public BrowserTabSession resolveTab(String tabId, boolean forAgent) { return store.resolve(tabId, forAgent); }
+    public boolean canGoBack() { BrowserTabSession t = store.getActiveTab(); return t != null && t.webView.canGoBack(); }
+    public void goBack() { BrowserTabSession t = store.getActiveTab(); if (t != null) navAction(t.id, "back"); }
+    public void goForward() { BrowserTabSession t = store.getActiveTab(); if (t != null) navAction(t.id, "forward"); }
+    public void reload() { BrowserTabSession t = store.getActiveTab(); if (t != null) navAction(t.id, "reload"); }
 
-    public void clearSession() {
-        activity.runOnUiThread(() -> {
-            ui.webView.stopLoading(); ui.webView.clearCache(true); ui.webView.clearHistory();
-            CookieManager.getInstance().removeAllCookies(null);
-            ui.webView.loadUrl("about:blank"); currentUrl = ""; currentTitle = ""; lastError = "";
-            ui.urlInput.setText(""); ui.statusText.setText("تم مسح جلسة المتصفح الداخلي.");
-        });
+    public BrowserTabSession createTabSync(String owner, boolean desktop, boolean activate) {
+        return BrowserUiSync.callSync(activity, () -> store.createOnUi(activity, owner, desktop, activate, tabEvents, ui), 5000L);
+    }
+    public BrowserTabSession switchTabSync(String tabId) { return BrowserUiSync.callSync(activity, () -> store.switchOnUi(tabId, ui), 5000L); }
+    public boolean closeTabSync(String tabId) { return Boolean.TRUE.equals(BrowserUiSync.callSync(activity, () -> store.closeOnUi(tabId, activity, tabEvents, ui), 5000L)); }
+
+    public BrowserTabSession setDesktopModeSync(String tabId, boolean desktop, boolean reloadIfLoaded) {
+        BrowserTabSession t = store.resolve(tabId, true);
+        if (t == null) return null;
+        BrowserUiSync.runSync(activity, () -> {
+            t.setDesktopModeOnUi(desktop);
+            if (reloadIfLoaded && !t.url.isEmpty() && !"about:blank".equals(t.url)) t.webView.reload();
+            else t.applyViewportScriptOnUi();
+            store.syncUiToActive(ui);
+            if (t.id.equals(store.getActiveTabId())) {
+                ui.statusText.setText(desktop ? "تم تفعيل وضع سطح المكتب." : "تم التبديل إلى وضع الموبايل.");
+            }
+        }, 5000L);
+        return t;
     }
 
-    public boolean navigateAndWait(String safeUrl, long waitMs, boolean desktopMode) {
-        CountDownLatch latch = new CountDownLatch(1); loadLatch = latch; lastError = ""; loading = true;
-        activity.runOnUiThread(() -> { ui.setDesktopMode(desktopMode); ui.webView.loadUrl(safeUrl); });
-        try { return latch.await(waitMs, TimeUnit.MILLISECONDS); }
-        catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+    public boolean navigateAndWait(BrowserTabSession tab, String safeUrl, long waitMs, Boolean desktopOpt) {
+        return BrowserUiSync.navigateAndWait(activity, tab, safeUrl, waitMs, desktopOpt, () -> store.syncUiToActive(ui));
+    }
+    public String evalJsSync(String tabId, String js, long timeoutMs) {
+        BrowserTabSession t = store.resolve(tabId, true); return t == null ? null : BrowserUiSync.evalJsSync(activity, t.webView, js, timeoutMs);
+    }
+    public String captureScreenshot(String tabId, File outFile) {
+        BrowserTabSession t = store.resolve(tabId, true); return t == null ? "Tab not found" : BrowserScreenshotHelper.capturePng(activity, t.webView, outFile);
+    }
+    public BrowserTabSession navAction(String tabId, String action) {
+        BrowserTabSession t = store.resolve(tabId, true); if (t != null) BrowserUiSync.applyNavAction(activity, t, action, () -> store.syncUiToActive(ui)); return t;
     }
 
-    public String evalJsSync(String js, long timeoutMs) {
-        CountDownLatch latch = new CountDownLatch(1);
-        AtomicReference<String> res = new AtomicReference<>("");
-        activity.runOnUiThread(() -> ui.webView.evaluateJavascript(js,
-                v -> { res.set(BrowserJsCodec.unquoteEvalResult(v)); latch.countDown(); }));
-        try { return latch.await(timeoutMs, TimeUnit.MILLISECONDS) ? res.get() : null; }
-        catch (InterruptedException e) { Thread.currentThread().interrupt(); return null; }
+    public void destroy() { BrowserRegistry.unregister(this); BrowserUiSync.runSync(activity, () -> store.destroyAllOnUi(ui), 3000L); }
+    private void onUserNewTab() {
+        BrowserTabSession s = store.createOnUi(activity, "user", false, true, tabEvents, ui);
+        ui.statusText.setText(s != null ? "تم فتح تبويب جديد." : "وصلت للحد الأقصى للتبويبات (" + BrowserTabPolicy.MAX_TABS + ").");
     }
-
-    public String captureScreenshot(File outFile) { return BrowserScreenshotHelper.capturePng(activity, ui.webView, outFile); }
-    public void destroy() { BrowserRegistry.unregister(this); ui.webView.destroy(); }
-
+    private void toggleActiveDesktop() { BrowserTabSession t = store.getActiveTab(); if (t != null) setDesktopModeSync(t.id, !t.desktopMode, true); }
     private void loadFromBar() {
+        BrowserTabSession t = store.getActiveTab();
+        if (t == null) return;
         String safe = BrowserUrlPolicy.normalizeHttpUrl(ui.urlInput.getText().toString());
         if (safe == null) { ui.statusText.setText("الرابط غير صالح. استخدم رابط http أو https."); return; }
-        ui.webView.loadUrl(safe);
+        t.webView.loadUrl(safe);
+    }
+    private void handleTabUpdated(BrowserTabSession tab, String msg) {
+        if (tab.id.equals(store.getActiveTabId())) {
+            if (!tab.url.isEmpty()) ui.urlInput.setText(tab.url);
+            if (msg != null) ui.statusText.setText(msg);
+            ui.toolbar.setDesktopActive(tab.desktopMode);
+        }
+        ui.tabBar.render(store.snapshotList(), store.getActiveTabId());
     }
 }

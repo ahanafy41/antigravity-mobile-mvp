@@ -1,6 +1,7 @@
 import com.ahmed.agyhub.mobile.core.AppUpdateChecker;
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
 import com.ahmed.agyhub.mobile.core.BrowserJsCodec;
+import com.ahmed.agyhub.mobile.core.BrowserTabPolicy;
 import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
 import com.ahmed.agyhub.mobile.core.DesktopReleaseParser;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
@@ -28,6 +29,7 @@ public final class CoreUnitTests {
         testAppUpdateChecker();
         testPluginCatalogParser();
         testBrowserUrlPolicy();
+        testBrowserTabPolicy();
         testDesktopReleaseParser();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
@@ -191,6 +193,30 @@ public final class CoreUnitTests {
         check("hello\n\"world\"".equals(BrowserJsCodec.unquoteEvalResult("\"hello\\n\\\"world\\\"\"")), "unquoteEvalResult string");
         check("".equals(BrowserJsCodec.unquoteEvalResult("null")), "unquoteEvalResult null");
         check("{\"ok\":true}".equals(BrowserJsCodec.unquoteEvalResult("{\"ok\":true}")), "unquoteEvalResult json");
+    }
+
+    private static void testBrowserTabPolicy() {
+        check(BrowserTabPolicy.isValidTabId("tab-1"), "valid tab id");
+        check(BrowserTabPolicy.isValidTabId("agent_tab_2"), "valid underscore tab id");
+        check(!BrowserTabPolicy.isValidTabId(""), "empty tab id rejected");
+        check(!BrowserTabPolicy.isValidTabId("tab 1"), "space tab id rejected");
+        check(!BrowserTabPolicy.isValidTabId("../bad"), "traversal tab id rejected");
+        check("tab-3".equals(BrowserTabPolicy.nextTabId(3)), "nextTabId 3");
+        check("tab-1".equals(BrowserTabPolicy.nextTabId(0)), "nextTabId clamps min 1");
+        check(BrowserTabPolicy.canOpenTab(0), "canOpenTab 0");
+        check(BrowserTabPolicy.canOpenTab(BrowserTabPolicy.MAX_TABS - 1), "canOpenTab max-1");
+        check(!BrowserTabPolicy.canOpenTab(BrowserTabPolicy.MAX_TABS), "canOpenTab at max blocked");
+        check(BrowserTabPolicy.pickFallbackIndex(0, 0) == -1, "fallback empty");
+        check(BrowserTabPolicy.pickFallbackIndex(0, 2) == 0, "fallback first");
+        check(BrowserTabPolicy.pickFallbackIndex(2, 2) == 1, "fallback last");
+        check("flow.google.com".equals(BrowserTabPolicy.extractHostLabel("https://www.flow.google.com/project/1")), "extractHostLabel strips www");
+        check("".equals(BrowserTabPolicy.extractHostLabel("about:blank")), "extractHostLabel about:blank");
+        check("1: Google Flow [PC]".equals(BrowserTabPolicy.formatTabLabel(1, "Google Flow", "https://flow.google.com", true)), "formatTabLabel desktop");
+        check("2: flow.google.com".equals(BrowserTabPolicy.formatTabLabel(2, "", "https://flow.google.com/x", false)), "formatTabLabel fallback host");
+        check(BrowserTabPolicy.buildDesktopViewportScript(true).contains("width=1280"), "desktop viewport script width 1280");
+        check(BrowserTabPolicy.buildDesktopViewportScript(false).contains("width=device-width"), "mobile viewport script");
+        check(BrowserTabPolicy.isAgentOwned("agent"), "isAgentOwned true");
+        check(!BrowserTabPolicy.isAgentOwned("user"), "isAgentOwned false");
     }
 
     private static void testDesktopReleaseParser() {
