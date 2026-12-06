@@ -11,7 +11,7 @@ final class UpdatePrefs {
     private static final String PREFS_NAME = "agy_update_prefs";
     private static final String PREF_AUTO_CHECK = "auto_check_enabled";
     private static final String PREF_LAST_CHECK_MS = "last_check_ms";
-    private static final long CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L;
+    private static final long CHECK_INTERVAL_MS = 15L * 60L * 1000L;
 
     private UpdatePrefs() {}
 

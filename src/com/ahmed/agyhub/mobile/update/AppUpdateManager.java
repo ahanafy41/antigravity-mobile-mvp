@@ -39,9 +39,9 @@ public final class AppUpdateManager {
         if (manual && cb != null) cb.onStatus("جارٍ التحقق من التحديثات...");
         new Thread(() -> {
             try {
-                UpdatePrefs.markCheckedNow(activity);
                 UpdateHttpClient.HttpResponse resp = UpdateHttpClient.fetchJson(REPO_LATEST_URL);
                 if (resp.code != 200) { if (manual && cb != null) cb.onStatus("فشل التحقق (HTTP " + resp.code + ")."); return; }
+                UpdatePrefs.markCheckedNow(activity);
                 AppUpdateChecker.ReleaseInfo info = AppUpdateChecker.parseGitHubReleaseJson(resp.body);
                 if (info == null) { if (manual && cb != null) cb.onStatus("لم يتم العثور على APK في أحدث إصدار."); return; }
                 String cur = getCurrentVersionName(activity);
@@ -49,8 +49,11 @@ public final class AppUpdateManager {
                     if (manual && cb != null) cb.onStatus("أنت على أحدث إصدار بالفعل (v" + cur + ")."); return;
                 }
                 if (cb != null) cb.onStatus("يتوفر تحديث جديد: v" + info.version);
-                activity.runOnUiThread(() -> UpdateDialogHelper.showUpdatePrompt(
-                        activity, info, cur, () -> downloadAndInstall(activity, info, cb)));
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        UpdateDialogHelper.showUpdatePrompt(activity, info, cur, () -> downloadAndInstall(activity, info, cb));
+                    }
+                });
             } catch (Exception e) {
                 if (manual && cb != null) cb.onStatus("تعذر الاتصال بـ GitHub: " + e.getMessage());
             } finally { busy = false; }

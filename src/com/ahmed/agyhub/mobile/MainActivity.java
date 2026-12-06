@@ -38,6 +38,7 @@ public class MainActivity extends Activity implements HubWebController.Host {
             AppControlHelper.relaunch(this, terminalController); return;
         }
         hadAllFilesPermission = now; settingsController.refreshState(); filesController.refresh();
+        if (setupPane.view.getVisibility() != View.VISIBLE) AppUpdateManager.checkSilentlyIfDue(this);
     }
     @Override protected void onPause() { if (foregroundActivityRef.get() == this) foregroundActivityRef = new WeakReference<>(null); super.onPause(); }
     private void buildUi() {
