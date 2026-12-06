@@ -32,20 +32,20 @@ public final class HubWebController {
         bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(UiTheme.PANEL_BG);
         bar.setPadding(UiTheme.dp(activity, 8), UiTheme.dp(activity, 4), UiTheme.dp(activity, 8), UiTheme.dp(activity, 4));
         hubStatusText = new TextView(activity);
-        hubStatusText.setText("جاري تشغيل خادم أنتي جرافيتي..."); hubStatusText.setTextColor(UiTheme.TEXT);
+        hubStatusText.setText("جارٍ تشغيل الخادم..."); hubStatusText.setTextColor(UiTheme.TEXT);
         hubStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13); hubStatusText.setMaxLines(2); hubStatusText.setEllipsize(TextUtils.TruncateAt.END);
         hubStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hubStatusText.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bar.addView(hubStatusText);
-        Button reloadBtn = UiTheme.makeCompactButton(activity, "تحديث", "تحديث صفحة أنتي جرافيتي", UiTheme.BTN);
+        Button reloadBtn = UiTheme.makeCompactButton(activity, "تحديث", "تحديث الصفحة", UiTheme.BTN);
         bar.addView(reloadBtn); pane.addView(bar);
 
         webView = new android.webkit.WebView(activity);
         reloadBtn.setOnClickListener(v -> {
-            if (loadedUrl != null) { webView.reload(); updateStatus("جاري تحديث الصفحة..."); }
+            if (loadedUrl != null) { webView.reload(); updateStatus("جارٍ تحديث الصفحة..."); }
             else if (com.ahmed.agyhub.mobile.HubService.isRunning() && com.ahmed.agyhub.mobile.HubService.activeUrl != null)
                 loadHubIfNeeded(com.ahmed.agyhub.mobile.HubService.activeUrl, com.ahmed.agyhub.mobile.HubService.runningInDebian);
-            else { host.onRestartHubRequested(); updateStatus("جاري إعادة تشغيل الخادم..."); }
+            else { host.onRestartHubRequested(); updateStatus("جارٍ إعادة تشغيل الخادم..."); }
         });
         webView.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         webView.setBackgroundColor(UiTheme.BG);
@@ -78,7 +78,7 @@ public final class HubWebController {
     public void loadHubIfNeeded(String hubUrl, boolean linuxMode) {
         if (hubUrl == null || (hubUrl.equals(loadedUrl) && webView.getUrl() != null)) return;
         loadedUrl = hubUrl;
-        updateStatus(linuxMode ? "تم الاتصال بالخادم (Debian لينكس + جسر أندرويد)..." : "تم الاتصال بالخادم (الوضع الأساسي)...");
+        updateStatus(linuxMode ? "تم الاتصال (لينكس + الجسر)" : "تم الاتصال (الوضع الأساسي)");
         webView.loadUrl(hubUrl);
     }
 }

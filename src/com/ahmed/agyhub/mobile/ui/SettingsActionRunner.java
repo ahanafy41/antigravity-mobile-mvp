@@ -25,9 +25,9 @@ public final class SettingsActionRunner {
 
     public void runQuickTool(String label, String bashCmd, TextView targetBox) {
         if (!LinuxEnv.isInstalled(activity)) { statusCb.onStatus("بيئة Debian غير مثبتة بعد."); return; }
-        if (busy) { statusCb.onStatus("هناك عملية أخرى قيد التنفيذ، انتظر حتى تنتهي."); return; }
+        if (busy) { statusCb.onStatus("توجد عملية أخرى قيد التنفيذ."); return; }
         busy = true;
-        statusCb.onStatus("جاري تنفيذ: " + label + "...");
+        statusCb.onStatus("جارٍ تنفيذ: " + label + "...");
         host.onAppendTerminalLine("$ " + bashCmd);
         new Thread(() -> {
             StringBuilder outBuf = new StringBuilder();
@@ -47,9 +47,9 @@ public final class SettingsActionRunner {
     }
 
     public void startManualReinstall() {
-        if (busy) { statusCb.onStatus("هناك عملية قيد التنفيذ بالفعل، يرجى الانتظار."); return; }
+        if (busy) { statusCb.onStatus("توجد عملية قيد التنفيذ."); return; }
         busy = true;
-        statusCb.onStatus("بدأ التجهيز السريع لبيئة Debian...");
+        statusCb.onStatus("بدأ تثبيت Debian...");
         new Thread(() -> {
             try {
                 LinuxEnv.installDebian(activity, new LinuxEnv.ProgressListener() {
@@ -59,7 +59,7 @@ public final class SettingsActionRunner {
                     }
                     @Override public void onDetailLog(String rawLine) { host.onAppendTerminalLine(rawLine); }
                 });
-                statusCb.onStatus("تم التجهيز بنجاح! جاري إعادة تشغيل الخادم داخل لينكس...");
+                statusCb.onStatus("تم التثبيت بنجاح. جارٍ إعادة تشغيل الخادم...");
                 host.onRestartHub(false);
             } catch (Exception e) {
                 statusCb.onStatus("فشل التجهيز: " + e.getMessage());
@@ -69,16 +69,16 @@ public final class SettingsActionRunner {
     }
 
     public void startDeleteDebian() {
-        if (busy) { statusCb.onStatus("يرجى انتظار انتهاء العملية الحالية أولاً."); return; }
+        if (busy) { statusCb.onStatus("يرجى انتظار انتهاء العملية الحالية."); return; }
         busy = true;
-        statusCb.onStatus("جاري حذف بيئة Debian مع الحفاظ على حسابك ومفاتيح SSH...");
+        statusCb.onStatus("جارٍ حذف Debian...");
         new Thread(() -> {
             try {
                 host.onStopActiveTerminalCommand();
                 activity.stopService(new Intent(activity, HubService.class));
                 try { Thread.sleep(300); } catch (InterruptedException ignored) {}
                 LinuxEnv.deleteDebian(activity);
-                statusCb.onStatus("تم حذف بيئة Debian بنجاح، جاري إعادة تشغيل الخادم بالوضع الأساسي...");
+                statusCb.onStatus("تم حذف Debian. جارٍ إعادة تشغيل الخادم...");
                 host.onRestartHub(false);
             } finally { busy = false; onRefresh.run(); }
         }, "agy-debian-delete").start();

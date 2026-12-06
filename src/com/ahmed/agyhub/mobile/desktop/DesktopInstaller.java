@@ -24,7 +24,7 @@ public final class DesktopInstaller {
     public static void checkLatestAsync(Context ctx, Callback cb) {
         new Thread(() -> {
             try {
-                cb.onProgress("جاري فحص أحدث إصدار لسطح المكتب من موقع جوجل...");
+                cb.onProgress("جارٍ التحقق من أحدث إصدار...");
                 DesktopReleaseParser.DesktopRelease rel =
                         DesktopReleaseParser.parseDownloadPage(DesktopShellUtil.fetchText(DOWNLOAD_PAGE));
                 if (rel == null) { cb.onComplete(false, "تعذر قراءة أحدث إصدار من صفحة جوجل."); return; }
@@ -51,16 +51,16 @@ public final class DesktopInstaller {
 
     private static void runInstall(Context ctx, boolean force, Callback cb) {
         try {
-            cb.onProgress("جاري التحقق من أحدث إصدار رسمي من موقع جوجل...");
+            cb.onProgress("جارٍ التحقق من أحدث إصدار...");
             DesktopReleaseParser.DesktopRelease rel =
                     DesktopReleaseParser.parseDownloadPage(DesktopShellUtil.fetchText(DOWNLOAD_PAGE));
             if (rel == null) { cb.onComplete(false, "تعذر العثور على رابط Linux ARM64 في صفحة جوجل."); return; }
             String cur = DesktopEnginePrefs.getInstalledVersion(ctx);
             if (!force && DesktopEnginePrefs.isDesktopInstalled(ctx) && VersionComparator.compare(rel.version, cur) <= 0) {
-                cb.onComplete(true, "محرك سطح المكتب على أحدث إصدار بالفعل (v" + cur + ") — لا حاجة لإعادة التحميل.");
+                cb.onComplete(true, "محرك سطح المكتب على أحدث إصدار (v" + cur + ").");
                 return;
             }
-            cb.onProgress("جاري تحميل واستخراج Antigravity Desktop v" + rel.version + " بأمان من جوجل...");
+            cb.onProgress("جارٍ تحميل وتثبيت Antigravity Desktop v" + rel.version + "...");
             String dir = DesktopEnginePrefs.LINUX_DESKTOP_DIR;
             String cmd = "set -o pipefail; mkdir -p " + dir + "/stage && rm -f " + dir + "/stage/language_server"
                     + " && curl -fsSL '" + rel.downloadUrl + "' | tar -xz --wildcards --strip-components=3 -C "
@@ -72,7 +72,7 @@ public final class DesktopInstaller {
                 cb.onComplete(false, "فشل تحميل أو استخراج language_server (كود " + rc + ")."); return;
             }
             DesktopEnginePrefs.setInstalledVersion(ctx, rel.version);
-            cb.onComplete(true, "تم تثبيت/تحديث محرك سطح المكتب إلى v" + rel.version + " بنجاح!");
+            cb.onComplete(true, "تم تحديث محرك سطح المكتب إلى v" + rel.version + ".");
         } catch (Exception e) { cb.onComplete(false, "حدث خطأ أثناء التحديث: " + e.getMessage()); }
         finally { busy = false; }
     }

@@ -31,14 +31,14 @@ public final class FirstRunSetupPane {
         pane.setPadding(UiTheme.dp(a, 20), UiTheme.dp(a, 24), UiTheme.dp(a, 20), UiTheme.dp(a, 24));
 
         TextView title = new TextView(a);
-        title.setText("التجهيز السريع لـ Antigravity");
+        title.setText("تجهيز Antigravity");
         title.setTextColor(UiTheme.ACCENT); title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
         pane.addView(title);
 
         TextView sub = new TextView(a);
-        sub.setText("نجهّز الآن النواة الخفيفة والأدوات الأساسية فقط لبدء سريع وبدون انتظار طويل (حوالي دقيقة واحدة).");
+        sub.setText("جارٍ تثبيت النظام والأدوات الأساسية (نحو دقيقة).");
         sub.setTextColor(UiTheme.MUTED); sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = UiTheme.dp(a, 10); sub.setLayoutParams(subLp);
@@ -52,7 +52,7 @@ public final class FirstRunSetupPane {
         pane.addView(progressBar);
 
         statusText = new TextView(a);
-        statusText.setText("جاهز للبدء..."); statusText.setTextColor(UiTheme.TEXT);
+        statusText.setText("جاهز للبدء."); statusText.setTextColor(UiTheme.TEXT);
         statusText.setBackgroundColor(UiTheme.SURFACE); statusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         statusText.setPadding(UiTheme.dp(a, 14), UiTheme.dp(a, 14), UiTheme.dp(a, 14), UiTheme.dp(a, 14));
         statusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -61,7 +61,7 @@ public final class FirstRunSetupPane {
         pane.addView(statusText);
 
         TextView guide = new TextView(a);
-        guide.setText("ماذا ستحصل عليه بعد لحظات؟\n• واجهة ذكاء اصطناعي كاملة متوافقة مع قارئ الشاشة والصوت.\n• تيرمينال لينكس سطري تضغط على أي سطر فيه لنسخه مباشرة.\n• جسر أندرويد (23 أداة) للتحكم الآمن في هاتفك.\n• باقات اختيارية في الإعدادات (Node.js، الميديا و FFmpeg، المترجمات) تثبّتها وقت الحاجة فقط.");
+        guide.setText("ما سيتوفر بعد التجهيز:\n- واجهة المساعد المتوافقة مع قارئ الشاشة\n- تيرمينال لينكس\n- أدوات التحكم في الهاتف\n- باقات اختيارية في الإعدادات");
         guide.setTextColor(UiTheme.MUTED); guide.setBackgroundColor(UiTheme.PANEL_BG);
         guide.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         guide.setPadding(UiTheme.dp(a, 14), UiTheme.dp(a, 12), UiTheme.dp(a, 14), UiTheme.dp(a, 12));
@@ -69,12 +69,12 @@ public final class FirstRunSetupPane {
         wgLp.topMargin = UiTheme.dp(a, 14); guide.setLayoutParams(wgLp);
         pane.addView(guide);
 
-        retryBtn = UiTheme.makeFullWidthButton(a, "إعادة محاولة التجهيز السريع", UiTheme.PRIMARY);
+        retryBtn = UiTheme.makeFullWidthButton(a, "إعادة المحاولة", UiTheme.PRIMARY);
         retryBtn.setVisibility(View.GONE);
         retryBtn.setOnClickListener(v -> onRetry.run());
         pane.addView(retryBtn);
 
-        Button skipBtn = UiTheme.makeFullWidthButton(a, "تخطي الآن وفتح الوضع الأساسي بدون لينكس", UiTheme.BTN);
+        Button skipBtn = UiTheme.makeFullWidthButton(a, "تخطي والبدء بالوضع الأساسي", UiTheme.BTN);
         skipBtn.setOnClickListener(v -> onSkip.run());
         pane.addView(skipBtn);
 
@@ -86,6 +86,6 @@ public final class FirstRunSetupPane {
         retryBtn.setVisibility(View.GONE);
         progressBar.setProgress(0);
         progressBar.setContentDescription("نسبة التجهيز: 0 بالمئة");
-        statusText.setText("في انتظار موافقتك لبدء التجهيز السريع...");
+        statusText.setText("جاهز للبدء.");
     }
 }

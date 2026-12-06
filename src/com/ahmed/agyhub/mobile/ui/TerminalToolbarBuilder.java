@@ -25,7 +25,7 @@ public final class TerminalToolbarBuilder {
 
     public static EditText buildInput(Activity activity, Runnable onEnter) {
         EditText in = new EditText(activity);
-        in.setHint("اكتب أمر لينكس هنا (مثل: agy-android wifi-info أو agy-android apps)");
+        in.setHint("اكتب أمراً...");
         in.setHintTextColor(Color.parseColor("#94A3B8"));
         in.setTextColor(UiTheme.TEXT); in.setBackgroundColor(UiTheme.SURFACE);
         in.setPadding(UiTheme.dp(activity, 12), UiTheme.dp(activity, 12), UiTheme.dp(activity, 12), UiTheme.dp(activity, 12));

@@ -51,7 +51,7 @@ public final class InAppBrowserController {
             else t.applyViewportScriptOnUi();
             store.syncUiToActive(ui);
             if (t.id.equals(store.getActiveTabId())) {
-                ui.statusText.setText(desktop ? "تم تفعيل وضع سطح المكتب." : "تم التبديل إلى وضع الموبايل.");
+                ui.statusText.setText(desktop ? "تم تفعيل وضع سطح المكتب." : "تم التبديل إلى وضع الجوال.");
             }
         }, 5000L);
         return t;

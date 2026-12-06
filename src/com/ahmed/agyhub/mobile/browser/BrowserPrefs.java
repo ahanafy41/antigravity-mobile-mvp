@@ -26,13 +26,13 @@ public final class BrowserPrefs {
     }
 
     public static String statusLabel(Context ctx) {
-        return "تبويب الوكيل في المتصفح: " + (isAutoShowAgentTab(ctx) ? "عرض تلقائي مباشر" : "صامت في الخلفية");
+        return "تبويب الوكيل: " + (isAutoShowAgentTab(ctx) ? "عرض تلقائي" : "في الخلفية");
     }
 
     public static String toggleMessage(boolean autoShow) {
         return autoShow
-                ? "تم تفعيل العرض التلقائي: ستظهر تبويبة الوكيل أمامك عند التصفح."
-                : "تم تفعيل الوضع الصامت: سيعمل الوكيل في الخلفية بدون تغيير شاشتك.";
+                ? "العرض التلقائي مفعّل."
+                : "الوضع الصامت مفعّل.";
     }
 
     private static SharedPreferences prefs(Context ctx) {

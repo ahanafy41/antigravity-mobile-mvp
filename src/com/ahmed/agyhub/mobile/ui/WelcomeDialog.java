@@ -9,19 +9,18 @@ public final class WelcomeDialog {
     }
 
     public static void show(Activity activity, Runnable onStartInstall, Runnable onSkip) {
-        String details = "أهلاً بك في Antigravity — بيئة ذكاء اصطناعي وتطوير كاملة على أندرويد ومتوافقة مع قارئات الشاشة.\n\n"
-                + "في التشغيل الأول، سنجهّز لك النظام السريع في حوالي دقيقة واحدة فقط:\n"
-                + "- تحميل نواة Debian 13 الخفيفة (~35 ميجابايت).\n"
-                + "- تثبيت الأدوات الأساسية السريعة (Python 3 و Git و SSH و tmux و curl و jq).\n"
-                + "- تفعيل جسر أندرويد الرسمي (23 أداة للتحكم الآمن في هاتفك).\n\n"
-                + "يمكنك لاحقاً من الإعدادات تثبيت باقات إضافية بضغطة زر متى احتجتها (مثل Node.js أو FFmpeg أو متجر إضافات أندرويد).";
+        String details = "سيتم الآن تجهيز البيئة الأساسية في نحو دقيقة:\n"
+                + "- نظام Debian 13 (نحو 35 ميجابايت)\n"
+                + "- الأدوات الأساسية (Python و Git و SSH)\n"
+                + "- أدوات التحكم في الهاتف\n\n"
+                + "يمكنك تثبيت إضافات أخرى لاحقاً من الإعدادات.";
 
         new AlertDialog.Builder(activity)
-                .setTitle("مرحباً بك في Antigravity")
+                .setTitle("مرحباً في Antigravity")
                 .setMessage(details)
                 .setCancelable(false)
-                .setPositiveButton("ابدأ التجهيز السريع (~دقيقة)", (d, w) -> onStartInstall.run())
-                .setNegativeButton("تخطي الآن (الوضع الأساسي)", (d, w) -> onSkip.run())
+                .setPositiveButton("ابدأ التجهيز", (d, w) -> onStartInstall.run())
+                .setNegativeButton("تخطي الآن", (d, w) -> onSkip.run())
                 .show();
     }
 }

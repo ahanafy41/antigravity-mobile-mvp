@@ -42,7 +42,7 @@ public final class SettingsController {
         wrapper.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         liveStatusText = new TextView(activity);
-        liveStatusText.setText("الإعدادات جاهزة. اختر القسم المطلوب.");
+        liveStatusText.setText("الإعدادات");
         liveStatusText.setTextColor(UiTheme.ACCENT); liveStatusText.setBackgroundColor(UiTheme.PANEL_BG);
         liveStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         liveStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);

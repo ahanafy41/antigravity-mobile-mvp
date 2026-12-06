@@ -20,29 +20,29 @@ public final class SettingsBridgeScreen {
                                 SettingsDialogs.StatusCallback statusCb, Runnable onRefresh) {
         ScrollView scroll = UiTheme.makeSubScroll(activity);
         LinearLayout col = UiTheme.makeSubColumn(activity);
-        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع إلى قائمة الإعدادات", UiTheme.SURFACE);
+        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع", UiTheme.SURFACE);
         backBtn.setOnClickListener(v -> onBack.run());
         col.addView(backBtn);
-        col.addView(UiTheme.makeSectionHeading(activity, "جسر أندرويد الرسمي (23 أداة MCP)"));
+        col.addView(UiTheme.makeSectionHeading(activity, "جسر أندرويد"));
 
-        batteryBtn = addCap(activity, col, "البطارية", AndroidBridgeServer.PREF_BATTERY, "قراءة البطارية", statusCb, onRefresh);
-        networkBtn = addCap(activity, col, "الشبكة", AndroidBridgeServer.PREF_NETWORK, "قراءة الشبكة", statusCb, onRefresh);
+        batteryBtn = addCap(activity, col, "البطارية", AndroidBridgeServer.PREF_BATTERY, "البطارية", statusCb, onRefresh);
+        networkBtn = addCap(activity, col, "الشبكة", AndroidBridgeServer.PREF_NETWORK, "الشبكة", statusCb, onRefresh);
         clipboardBtn = addCap(activity, col, "الحافظة", AndroidBridgeServer.PREF_CLIPBOARD, "الحافظة", statusCb, onRefresh);
-        notifyBtn = addCap(activity, col, "الإشعارات المحلية", AndroidBridgeServer.PREF_NOTIFY, "الإشعارات المحلية", statusCb, onRefresh);
-        intentsBtn = addCap(activity, col, "فتح الروابط والملفات (Intents)", AndroidBridgeServer.PREF_INTENTS, "فتح الروابط والملفات", statusCb, onRefresh);
-        hardwareBtn = addCap(activity, col, "الهاردوير والصوت والموقع والكاميرا والحساسات", AndroidBridgeServer.PREF_HARDWARE, "الهاردوير والصوت والموقع", statusCb, onRefresh);
-        wifiBtn = addCap(activity, col, "أدوات الواي فاي (معلومات ومسح الشبكات)", AndroidBridgeServer.PREF_WIFI, "أدوات الواي فاي", statusCb, onRefresh);
-        dialogBtn = addCap(activity, col, "مربعات الحوار التفاعلية للوكيل (android_dialog)", AndroidBridgeServer.PREF_DIALOG, "مربعات الحوار التفاعلية", statusCb, onRefresh);
-        appsBtn = addCap(activity, col, "قائمة التطبيقات وتشغيلها (apps_list / app_launch)", AndroidBridgeServer.PREF_APPS, "إدارة وتشغيل التطبيقات", statusCb, onRefresh);
+        notifyBtn = addCap(activity, col, "الإشعارات", AndroidBridgeServer.PREF_NOTIFY, "الإشعارات", statusCb, onRefresh);
+        intentsBtn = addCap(activity, col, "فتح الروابط والملفات", AndroidBridgeServer.PREF_INTENTS, "فتح الروابط والملفات", statusCb, onRefresh);
+        hardwareBtn = addCap(activity, col, "الصوت والموقع والكاميرا", AndroidBridgeServer.PREF_HARDWARE, "الصوت والموقع والكاميرا", statusCb, onRefresh);
+        wifiBtn = addCap(activity, col, "الواي فاي", AndroidBridgeServer.PREF_WIFI, "الواي فاي", statusCb, onRefresh);
+        dialogBtn = addCap(activity, col, "مربعات الحوار", AndroidBridgeServer.PREF_DIALOG, "مربعات الحوار", statusCb, onRefresh);
+        appsBtn = addCap(activity, col, "التطبيقات", AndroidBridgeServer.PREF_APPS, "التطبيقات", statusCb, onRefresh);
 
-        outputText = UiTheme.makeOutputBox(activity, "نتيجة التشخيص الذاتي لجسر أندرويد ستظهر هنا.");
+        outputText = UiTheme.makeOutputBox(activity, "لا توجد نتائج بعد.");
         Button diagBtn = UiTheme.makeFullWidthButton(activity,
-                "تشغيل التشخيص الذاتي الكامل (HTTP MCP + 23 أداة + أمان التوكن)", UiTheme.SUCCESS);
+                "فحص جسر أندرويد", UiTheme.SUCCESS);
         diagBtn.setOnClickListener(v -> {
-            statusCb.onStatus("جاري تشغيل التشخيص الذاتي الكامل عبر HTTP MCP...");
+            statusCb.onStatus("جارٍ فحص جسر أندرويد...");
             new Thread(() -> {
                 String report = BridgeDiagnostics.runFullReport();
-                statusCb.onStatus("اكتمل التشخيص الذاتي لجسر أندرويد.");
+                statusCb.onStatus("اكتمل الفحص.");
                 activity.runOnUiThread(() -> outputText.setText(report));
             }, "agy-self-diag").start();
         });
@@ -69,12 +69,12 @@ public final class SettingsBridgeScreen {
         batteryBtn.setText(lbl(a, "البطارية", AndroidBridgeServer.PREF_BATTERY));
         networkBtn.setText(lbl(a, "الشبكة", AndroidBridgeServer.PREF_NETWORK));
         clipboardBtn.setText(lbl(a, "الحافظة", AndroidBridgeServer.PREF_CLIPBOARD));
-        notifyBtn.setText(lbl(a, "الإشعارات المحلية", AndroidBridgeServer.PREF_NOTIFY));
+        notifyBtn.setText(lbl(a, "الإشعارات", AndroidBridgeServer.PREF_NOTIFY));
         intentsBtn.setText(lbl(a, "فتح الروابط والملفات", AndroidBridgeServer.PREF_INTENTS));
-        hardwareBtn.setText(lbl(a, "الهاردوير والصوت والموقع والكاميرا", AndroidBridgeServer.PREF_HARDWARE));
-        wifiBtn.setText(lbl(a, "الواي فاي (معلومات ومسح)", AndroidBridgeServer.PREF_WIFI));
-        dialogBtn.setText(lbl(a, "مربعات الحوار التفاعلية", AndroidBridgeServer.PREF_DIALOG));
-        appsBtn.setText(lbl(a, "التطبيقات وتشغيلها", AndroidBridgeServer.PREF_APPS));
+        hardwareBtn.setText(lbl(a, "الصوت والموقع والكاميرا", AndroidBridgeServer.PREF_HARDWARE));
+        wifiBtn.setText(lbl(a, "الواي فاي", AndroidBridgeServer.PREF_WIFI));
+        dialogBtn.setText(lbl(a, "مربعات الحوار", AndroidBridgeServer.PREF_DIALOG));
+        appsBtn.setText(lbl(a, "التطبيقات", AndroidBridgeServer.PREF_APPS));
     }
 
     private static String lbl(Activity a, String name, String key) {

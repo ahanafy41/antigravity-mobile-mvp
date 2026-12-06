@@ -30,11 +30,11 @@ final class InAppBrowserToolbar {
         view.addView(makeNavBtn(a, "رجوع", "الرجوع للصفحة السابقة", onBack));
         view.addView(makeNavBtn(a, "تقدم", "الانتقال للصفحة التالية", onForward));
         view.addView(makeNavBtn(a, "تحديث", "إعادة تحميل الصفحة", onReload));
-        desktopBtn = makeNavBtn(a, "موبايل", "وضع الموبايل. اضغط للتبديل إلى وضع سطح المكتب", onToggleDesktop);
+        desktopBtn = makeNavBtn(a, "الجوال", "وضع الجوال", onToggleDesktop);
         view.addView(desktopBtn);
 
         urlInput = new EditText(a);
-        urlInput.setHint("اكتب رابط موقع مثل example.com");
+        urlInput.setHint("اكتب رابطاً مثل example.com");
         urlInput.setHintTextColor(UiTheme.MUTED);
         urlInput.setTextColor(UiTheme.TEXT);
         urlInput.setBackgroundColor(UiTheme.BG);
@@ -44,7 +44,7 @@ final class InAppBrowserToolbar {
         urlInput.setImeOptions(EditorInfo.IME_ACTION_GO);
         urlInput.setMinHeight(UiTheme.dp(a, 48));
         urlInput.setPadding(UiTheme.dp(a, 8), UiTheme.dp(a, 6), UiTheme.dp(a, 8), UiTheme.dp(a, 6));
-        urlInput.setContentDescription("شريط عنوان المتصفح الداخلي");
+        urlInput.setContentDescription("شريط العنوان");
         urlInput.setOnEditorActionListener((v, id, ev) -> {
             if (id == EditorInfo.IME_ACTION_GO || id == EditorInfo.IME_ACTION_DONE) {
                 onGo.run(); return true;
@@ -55,16 +55,16 @@ final class InAppBrowserToolbar {
         lp.setMargins(UiTheme.dp(a, 3), 0, UiTheme.dp(a, 3), 0);
         urlInput.setLayoutParams(lp);
         view.addView(urlInput);
-        view.addView(makeNavBtn(a, "انتقال", "فتح الرابط في المتصفح الداخلي", onGo));
+        view.addView(makeNavBtn(a, "انتقال", "فتح الرابط", onGo));
     }
 
     void setDesktopActive(boolean desktop) {
-        desktopBtn.setText(desktop ? "ديسكتوب" : "موبايل");
+        desktopBtn.setText(desktop ? "سطح المكتب" : "الجوال");
         desktopBtn.setBackgroundColor(desktop ? UiTheme.PRIMARY : UiTheme.BTN);
         desktopBtn.setSelected(desktop);
         desktopBtn.setContentDescription(desktop
-                ? "وضع سطح المكتب مفعّل. اضغط للتبديل إلى وضع الموبايل"
-                : "وضع الموبايل مفعّل. اضغط للتبديل إلى وضع سطح المكتب");
+                ? "وضع سطح المكتب"
+                : "وضع الجوال");
     }
 
     private static Button makeNavBtn(Activity a, String label, String desc, Runnable action) {

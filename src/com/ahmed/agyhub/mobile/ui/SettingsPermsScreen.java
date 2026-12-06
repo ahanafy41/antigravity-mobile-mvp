@@ -26,31 +26,31 @@ public final class SettingsPermsScreen {
                                SettingsDialogs.StatusCallback statusCb, Runnable onRefresh) {
         ScrollView scroll = UiTheme.makeSubScroll(activity);
         LinearLayout col = UiTheme.makeSubColumn(activity);
-        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع إلى قائمة الإعدادات", UiTheme.SURFACE);
+        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع", UiTheme.SURFACE);
         backBtn.setOnClickListener(v -> onBack.run());
         col.addView(backBtn);
         col.addView(UiTheme.makeSectionHeading(activity, "الصلاحيات والطاقة"));
 
-        wakeLockBtn = UiTheme.makeFullWidthButton(activity, "WakeLock: جاري الفحص...", UiTheme.PRIMARY);
+        wakeLockBtn = UiTheme.makeFullWidthButton(activity, "البقاء نشطاً في الخلفية: جارٍ الفحص...", UiTheme.PRIMARY);
         wakeLockBtn.setOnClickListener(v -> {
             Intent i = new Intent(activity, HubService.class).setAction(HubService.ACTION_TOGGLE_WAKELOCK);
             if (Build.VERSION.SDK_INT >= 26) activity.startForegroundService(i);
             else activity.startService(i);
-            statusCb.onStatus(!HubService.isWakeLockPreferred(activity) ? "تم تفعيل WakeLock للاستمرارية 24/7." : "تم إيقاف WakeLock مؤقتاً.");
+            statusCb.onStatus(!HubService.isWakeLockPreferred(activity) ? "تم تفعيل البقاء نشطاً في الخلفية." : "تم إيقاف البقاء نشطاً في الخلفية.");
             wakeLockBtn.postDelayed(onRefresh, 300);
         });
         col.addView(wakeLockBtn);
 
-        batteryBtn = addBtn(activity, col, "استثناء التطبيق من تحسين البطارية", UiTheme.BTN, () -> PermissionIntentHelper.openBatterySettings(activity, statusCb));
-        micBtn = addBtn(activity, col, "صلاحية الميكروفون (للمحادثة والتسجيل)", UiTheme.BTN, host::onRequestMicPermission);
-        locBtn = addBtn(activity, col, "صلاحية الموقع الجغرافي (GPS ومسح الواي فاي)", UiTheme.BTN, host::onRequestLocationPermission);
-        camBtn = addBtn(activity, col, "صلاحية الكاميرا (التقاط الصور)", UiTheme.BTN, host::onRequestCameraPermission);
-        writeSettingsBtn = addBtn(activity, col, "صلاحية تعديل سطوع الشاشة (WRITE_SETTINGS)", UiTheme.BTN, () -> PermissionIntentHelper.openWriteSettings(activity, statusCb));
-        storageBtn = addBtn(activity, col, "صلاحية الوصول لملفات الموبايل وكارت الميموري", UiTheme.BTN, host::onRequestAllFilesPermission);
+        batteryBtn = addBtn(activity, col, "استثناء البطارية", UiTheme.BTN, () -> PermissionIntentHelper.openBatterySettings(activity, statusCb));
+        micBtn = addBtn(activity, col, "الميكروفون", UiTheme.BTN, host::onRequestMicPermission);
+        locBtn = addBtn(activity, col, "الموقع", UiTheme.BTN, host::onRequestLocationPermission);
+        camBtn = addBtn(activity, col, "الكاميرا", UiTheme.BTN, host::onRequestCameraPermission);
+        writeSettingsBtn = addBtn(activity, col, "تعديل السطوع", UiTheme.BTN, () -> PermissionIntentHelper.openWriteSettings(activity, statusCb));
+        storageBtn = addBtn(activity, col, "الوصول إلى الملفات", UiTheme.BTN, host::onRequestAllFilesPermission);
 
-        TextView outBox = UiTheme.makeOutputBox(activity, "نتيجة اختبار التخزين والصلاحيات ستظهر هنا.");
-        addBtn(activity, col, "اختبار القراءة والكتابة على /sdcard و /ext_sd", UiTheme.SUCCESS, () -> {
-            statusCb.onStatus("جاري اختبار القراءة والكتابة على الذاكرة وكارت الميموري...");
+        TextView outBox = UiTheme.makeOutputBox(activity, "لا توجد نتائج بعد.");
+        addBtn(activity, col, "اختبار الوصول إلى التخزين", UiTheme.SUCCESS, () -> {
+            statusCb.onStatus("جارٍ اختبار التخزين...");
             new Thread(() -> {
                 String res = LinuxEnv.testSdcardAccess(activity);
                 statusCb.onStatus("اكتمل اختبار التخزين.");
@@ -68,15 +68,15 @@ public final class SettingsPermsScreen {
     }
 
     public void refresh(Activity a, SettingsController.Host host) {
-        wakeLockBtn.setText("WakeLock (تشغيل 24/7 في الخلفية): " + (HubService.isWakeLockPreferred(a) ? "مفعّل (اضغط للإيقاف المؤقت)" : "متوقف (اضغط للتشغيل)"));
-        micBtn.setText("صلاحية الميكروفون: " + (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
+        wakeLockBtn.setText("البقاء نشطاً في الخلفية: " + (HubService.isWakeLockPreferred(a) ? "مفعّل" : "متوقف"));
+        micBtn.setText("الميكروفون: " + (a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED ? "مسموح" : "غير مسموح"));
         boolean locOk = a.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 || a.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        locBtn.setText("صلاحية الموقع الجغرافي (GPS): " + (locOk ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
-        camBtn.setText("صلاحية الكاميرا (CAMERA): " + (a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
-        writeSettingsBtn.setText("صلاحية تعديل سطوع الشاشة: " + (Settings.System.canWrite(a) ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
-        storageBtn.setText("صلاحية الملفات (/sdcard و /ext_sd): " + (host.hasAllFilesPermission() ? "ممنوحة" : "غير ممنوحة (اضغط للتفعيل)"));
+        locBtn.setText("الموقع: " + (locOk ? "مسموح" : "غير مسموح"));
+        camBtn.setText("الكاميرا: " + (a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ? "مسموح" : "غير مسموح"));
+        writeSettingsBtn.setText("تعديل السطوع: " + (Settings.System.canWrite(a) ? "مسموح" : "غير مسموح"));
+        storageBtn.setText("الوصول إلى الملفات: " + (host.hasAllFilesPermission() ? "مسموح" : "غير مسموح"));
         PowerManager pm = (PowerManager) a.getSystemService(Context.POWER_SERVICE);
-        batteryBtn.setText("استثناء تحسين البطارية: " + (pm != null && pm.isIgnoringBatteryOptimizations(a.getPackageName()) ? "مفعّل" : "غير مفعّل (اضغط للتفعيل)"));
+        batteryBtn.setText("استثناء البطارية: " + (pm != null && pm.isIgnoringBatteryOptimizations(a.getPackageName()) ? "مفعّل" : "غير مفعّل"));
     }
 }

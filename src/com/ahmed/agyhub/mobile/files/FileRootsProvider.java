@@ -54,7 +54,7 @@ public final class FileRootsProvider {
         for (int i = 0; i < removables.size(); i++) {
             File rem = removables.get(i);
             String name = rem.getName();
-            String label = "كارت الميموري (" + (name == null || name.isEmpty() ? ("#" + (i + 1)) : name) + ")";
+            String label = "بطاقة الذاكرة (" + (name == null || name.isEmpty() ? ("#" + (i + 1)) : name) + ")";
             roots.add(new FileRoot(label, rem, true));
         }
         return roots;

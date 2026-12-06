@@ -36,19 +36,19 @@ public final class PluginsScreenController {
         ScrollView scroll = UiTheme.makeSubScroll(activity);
         LinearLayout col = UiTheme.makeSubColumn(activity);
 
-        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع إلى قائمة الإعدادات", UiTheme.SURFACE);
+        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع", UiTheme.SURFACE);
         backBtn.setOnClickListener(v -> host.onBackToSettingsMenu());
         col.addView(backBtn);
-        col.addView(UiTheme.makeSectionHeading(activity, "متجر إضافات أندرويد (17 إضافة ARM64)"));
+        col.addView(UiTheme.makeSectionHeading(activity, "متجر الإضافات"));
 
         TextView credit = new TextView(activity);
-        credit.setText("إضافات ARM64 مجانية غير تجارية من Yhoanes/antigravity-android-plugins. اضغط على أي إضافة لتثبيتها أو إزالتها.");
+        credit.setText("إضافات مجانية (ARM64). اضغط على أي إضافة للتثبيت أو الإزالة.");
         credit.setTextColor(UiTheme.MUTED);
         credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         credit.setPadding(UiTheme.dp(activity, 4), UiTheme.dp(activity, 4), UiTheme.dp(activity, 4), UiTheme.dp(activity, 8));
         col.addView(credit);
 
-        statusBox = UiTheme.makeOutputBox(activity, "اختر إضافة من القائمة لعرض تفاصيلها وتثبيتها.");
+        statusBox = UiTheme.makeOutputBox(activity, "اختر إضافة لعرض تفاصيلها.");
         col.addView(statusBox);
 
         listColumn = new LinearLayout(activity);

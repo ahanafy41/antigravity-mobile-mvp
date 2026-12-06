@@ -34,7 +34,7 @@ public final class BrowserTabSession {
         InAppBrowserClients.attach(webView, new InAppBrowserClients.Hooks() {
             @Override public void onStart(String u) {
                 loading = true; lastError = ""; url = u;
-                events.onTabUpdated(BrowserTabSession.this, "جاري التحميل: " + url);
+                events.onTabUpdated(BrowserTabSession.this, "جارٍ التحميل: " + url);
             }
             @Override public void onFinish(String u, String t) {
                 loading = false; if (!u.isEmpty()) url = u; title = t;

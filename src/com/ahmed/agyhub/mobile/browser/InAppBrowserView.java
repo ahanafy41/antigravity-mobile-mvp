@@ -43,7 +43,7 @@ public final class InAppBrowserView {
         statusText.setTextSize(12);
         statusText.setPadding(UiTheme.dp(a, 10), UiTheme.dp(a, 4), UiTheme.dp(a, 10), UiTheme.dp(a, 4));
         statusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        statusText.setText("المتصفح الداخلي جاهز. اكتب رابطاً أو افتح تبويباً جديداً.");
+        statusText.setText("المتصفح جاهز.");
         root.addView(statusText);
 
         webContainer = new FrameLayout(a);

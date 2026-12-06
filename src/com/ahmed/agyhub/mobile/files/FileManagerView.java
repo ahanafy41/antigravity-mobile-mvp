@@ -43,7 +43,7 @@ public final class FileManagerView {
         root.addView(pathHeader);
 
         LinearLayout row1 = makeRow(a);
-        rootsBtn = UiTheme.makeEqualActionButton(a, "الأماكن", "اختيار جذر التخزين أو البيئة أو كارت الميموري", UiTheme.PRIMARY);
+        rootsBtn = UiTheme.makeEqualActionButton(a, "الأماكن", "اختيار مكان التخزين", UiTheme.PRIMARY);
         upBtn = UiTheme.makeEqualActionButton(a, "أعلى", "الرجوع للمجلد الأعلى", UiTheme.BTN);
         newBtn = UiTheme.makeEqualActionButton(a, "جديد", "إنشاء مجلد أو ملف جديد", UiTheme.SUCCESS);
         refreshBtn = UiTheme.makeEqualActionButton(a, "تحديث", "تحديث قائمة الملفات", UiTheme.BTN);
@@ -59,7 +59,7 @@ public final class FileManagerView {
         row2.addView(hiddenBtn); row2.addView(searchBtn); row2.addView(pasteBtn); row2.addView(copyPathBtn);
         root.addView(row2);
 
-        grantPermBtn = UiTheme.makeFullWidthButton(a, "منح إذن الوصول لكل الملفات لقراءة الجهاز والكارت", UiTheme.DANGER);
+        grantPermBtn = UiTheme.makeFullWidthButton(a, "منح إذن الوصول إلى الملفات", UiTheme.DANGER);
         grantPermBtn.setVisibility(View.GONE);
         root.addView(grantPermBtn);
 

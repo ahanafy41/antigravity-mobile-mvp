@@ -35,7 +35,7 @@ public final class HubNotificationHelper {
         if (HubService.activePort > 0) {
             return mode + " (منفذ " + HubService.activePort + ")" + wl;
         }
-        return "جاري تشغيل خادم أنتي جرافيتي" + wl;
+        return "جارٍ تشغيل الخادم" + wl;
     }
 
     public static void updateNotification(Context ctx, String text) {

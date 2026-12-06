@@ -18,7 +18,7 @@ public final class DesktopEngineDialogs {
         boolean desk = DesktopEnginePrefs.isDesktopMode(a);
         String ver = DesktopEnginePrefs.getInstalledVersion(a);
         if (desk) return "محرك التشغيل: سطح المكتب (v" + (ver.isEmpty() ? "?" : ver) + ")";
-        return "محرك التشغيل: CLI Hub (اضغط للتبديل لسطح المكتب)";
+        return "محرك التشغيل: CLI Hub";
     }
 
     public static void show(Activity a, SettingsController.Host host,
@@ -28,22 +28,22 @@ public final class DesktopEngineDialogs {
         String ver = DesktopEnginePrefs.getInstalledVersion(a);
         String cpuMode = DesktopEnginePrefs.deviceSupportsDotprod()
                 ? "تشغيل أصلي مباشر (ARMv8.2+)"
-                : "تشغيل أصلي فوري عبر libdotprod_compat (بدون qemu وبدون باتشات)";
+                : "تشغيل أصلي عبر libdotprod_compat";
 
-        String info = "المحرك الحالي: " + (isDesktop ? "سطح المكتب (Desktop)" : "CLI Hub (الافتراضي)")
-                + "\nإصدار سطح المكتب المثبّت: " + (installed ? "v" + ver : "غير مثبّت بعد")
-                + "\nوضع المعالج على جهازك: " + cpuMode
-                + "\nمصدر التحديث المستقل: antigravity.google/download";
+        String info = "المحرك الحالي: " + (isDesktop ? "سطح المكتب" : "CLI Hub")
+                + "\nإصدار سطح المكتب: " + (installed ? "v" + ver : "غير مثبّت")
+                + "\nوضع المعالج: " + cpuMode
+                + "\nمصدر التحديث: antigravity.google/download";
 
         String[] actions = {
-                "فحص هل يوجد تحديث جديد لسطح المكتب (بدون تحميل)",
-                installed ? "تحديث محرك سطح المكتب الآن (يتحقق من الإصدار أولاً)" : "تثبيت محرك سطح المكتب من جوجل مباشرة",
-                "التبديل إلى محرك سطح المكتب (Desktop + /swarm)",
-                "التبديل إلى محرك CLI Hub (السريع الافتراضي)"
+                "التحقق من التحديثات",
+                installed ? "تحديث محرك سطح المكتب" : "تثبيت محرك سطح المكتب",
+                "التبديل إلى محرك سطح المكتب",
+                "التبديل إلى CLI Hub"
         };
 
         new AlertDialog.Builder(a)
-                .setTitle("إدارة وتحديث محرك التشغيل")
+                .setTitle("محرك التشغيل")
                 .setItems(actions, (d, which) -> {
                     if (which == 0) DesktopInstaller.checkLatestAsync(a, makeCb(a, host, statusCb, logText, onRefresh, false));
                     else if (which == 1) DesktopInstaller.installOrUpdateAsync(a, false, makeCb(a, host, statusCb, logText, onRefresh, true));
@@ -51,7 +51,7 @@ public final class DesktopEngineDialogs {
                     else switchToCli(a, host, statusCb, onRefresh);
                 })
                 .setNeutralButton("الحالة", (d, w) -> new AlertDialog.Builder(a)
-                        .setTitle("حالة المحرك المزدوج").setMessage(info).setPositiveButton("حسناً", null).show())
+                        .setTitle("حالة المحرك").setMessage(info).setPositiveButton("حسناً", null).show())
                 .setNegativeButton("إغلاق", null)
                 .show();
     }
@@ -81,14 +81,14 @@ public final class DesktopEngineDialogs {
             return;
         }
         DesktopEnginePrefs.setEngineMode(a, DesktopEnginePrefs.MODE_DESKTOP);
-        statusCb.onStatus("تم التبديل إلى محرك سطح المكتب. جاري إعادة التشغيل...");
+        statusCb.onStatus("تم التبديل إلى محرك سطح المكتب. جارٍ إعادة التشغيل...");
         onRefresh.run(); host.onRestartHub(true);
     }
 
     private static void switchToCli(Activity a, SettingsController.Host host,
                                     SettingsDialogs.StatusCallback statusCb, Runnable onRefresh) {
         DesktopEnginePrefs.setEngineMode(a, DesktopEnginePrefs.MODE_CLI);
-        statusCb.onStatus("تم التبديل إلى محرك CLI Hub. جاري إعادة التشغيل...");
+        statusCb.onStatus("تم التبديل إلى CLI Hub. جارٍ إعادة التشغيل...");
         onRefresh.run(); host.onRestartHub(true);
     }
 }

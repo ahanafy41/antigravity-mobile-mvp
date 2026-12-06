@@ -50,21 +50,21 @@ public final class SetupProgressFormatter {
         if (line.startsWith("Hit:") || line.startsWith("Ign:")
                 || line.startsWith("Reading package lists")) {
             return new AptStage("updating", 60,
-                    "الخطوة 3 من 4: جاري تحديث قائمة الأدوات الأساسية...");
+                    "الخطوة 3 من 4: تحديث قائمة الحزم...");
         }
         if (line.startsWith("Need to get") || line.startsWith("Get:")
                 || line.startsWith("Fetched")) {
             return new AptStage("downloading", 70,
-                    "الخطوة 3 من 4: جاري تحميل الأدوات الأساسية الخفيفة...");
+                    "الخطوة 3 من 4: تحميل الأدوات الأساسية...");
         }
         if (line.startsWith("Unpacking ") || line.startsWith("Preparing to unpack")
                 || line.startsWith("Setting up ")) {
             return new AptStage("installing", 82,
-                    "الخطوة 3 من 4: جاري تثبيت وتجهيز الأدوات على جهازك...");
+                    "الخطوة 3 من 4: تثبيت الأدوات...");
         }
         if (line.contains("Generating public/private") || line.contains("Your identification has been saved")) {
             return new AptStage("ssh", 93,
-                    "الخطوة 3 من 4: جاري إنشاء مفتاح الأمان SSH...");
+                    "الخطوة 3 من 4: إنشاء مفتاح SSH...");
         }
         return null;
     }

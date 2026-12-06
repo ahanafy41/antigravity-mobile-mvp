@@ -15,8 +15,8 @@ final class UpdateDialogHelper {
         long mb = info.apkSizeBytes > 0 ? Math.max(1L, info.apkSizeBytes / (1024 * 1024)) : 65L;
         String msg = "الإصدار الحالي: v" + cur + "\nالإصدار الجديد: v" + info.version + " (~" + mb + " ميجابايت)\n\n"
                 + (info.releaseNotes.isEmpty() ? "يتضمن تحديثات وتحسينات جديدة." : info.releaseNotes);
-        new AlertDialog.Builder(act).setTitle("تحديث جديد متاح: Antigravity v" + info.version).setMessage(msg)
-                .setPositiveButton("تحديث وتثبيت الآن", (d, w) -> onInstall.run())
+        new AlertDialog.Builder(act).setTitle("تحديث جديد: Antigravity v" + info.version).setMessage(msg)
+                .setPositiveButton("تحديث الآن", (d, w) -> onInstall.run())
                 .setNegativeButton("لاحقاً", null).show();
     }
 }

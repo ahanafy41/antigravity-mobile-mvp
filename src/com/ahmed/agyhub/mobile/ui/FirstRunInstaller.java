@@ -17,7 +17,7 @@ public final class FirstRunInstaller {
             pane.retryBtn.setVisibility(View.GONE);
             pane.progressBar.setProgress(2);
             pane.progressBar.setContentDescription("نسبة التجهيز: 2 بالمئة");
-            pane.statusText.setText("بدأ التجهيز السريع الآن، سنبلغك فقط عند كل خطوة رئيسية...");
+            pane.statusText.setText("بدأ التثبيت...");
         });
         new Thread(() -> {
             try {
@@ -37,7 +37,7 @@ public final class FirstRunInstaller {
             } catch (Exception e) {
                 a.runOnUiThread(() -> {
                     pane.statusText.setText("تعذر إكمال التجهيز: " + e.getMessage()
-                            + "\nتأكد من الإنترنت والمساحة الفاضية ثم اضغط إعادة المحاولة.");
+                            + "\nتأكد من الاتصال بالإنترنت وتوفر مساحة كافية ثم أعد المحاولة.");
                     pane.retryBtn.setVisibility(View.VISIBLE);
                 });
                 term.appendLine("[خطأ التهيئة] " + e.getMessage());

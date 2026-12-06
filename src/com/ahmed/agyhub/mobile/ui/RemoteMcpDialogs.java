@@ -22,7 +22,7 @@ public final class RemoteMcpDialogs {
                 UiTheme.dp(activity, 16), UiTheme.dp(activity, 8));
 
         EditText nameIn = new EditText(activity);
-        nameIn.setHint("اسم السيرفر (مثلاً: vps-tools)");
+        nameIn.setHint("اسم الخادم (مثلاً: vps-tools)");
         nameIn.setSingleLine(true);
 
         EditText urlIn = new EditText(activity);
@@ -31,7 +31,7 @@ public final class RemoteMcpDialogs {
         urlIn.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
 
         EditText headerIn = new EditText(activity);
-        headerIn.setHint("الترويسة أو التوكن اختياري (مثلاً: Bearer TOKEN)");
+        headerIn.setHint("الترويسة أو التوكن اختياري (Bearer TOKEN)");
         headerIn.setSingleLine(true);
 
         layout.addView(nameIn);
@@ -39,13 +39,13 @@ public final class RemoteMcpDialogs {
         layout.addView(headerIn);
 
         new AlertDialog.Builder(activity)
-                .setTitle("إضافة Remote MCP Server")
+                .setTitle("إضافة خادم MCP")
                 .setView(layout)
-                .setPositiveButton("حفظ وتفعيل", (d, w) -> {
+                .setPositiveButton("حفظ", (d, w) -> {
                     try {
                         McpConfigManager.addRemoteHttpServer(activity, nameIn.getText().toString(),
                                 urlIn.getText().toString(), headerIn.getText().toString());
-                        statusCb.onStatus("تم حفظ سيرفر Remote MCP. جاري إعادة تشغيل الخادم لتفعيله...");
+                        statusCb.onStatus("تم حفظ الخادم. جارٍ إعادة التشغيل...");
                         onRestartHub.run();
                     } catch (Exception e) {
                         statusCb.onStatus("فشل الحفظ: " + e.getMessage());
@@ -56,19 +56,19 @@ public final class RemoteMcpDialogs {
 
     public static void showManage(Activity activity, SettingsDialogs.StatusCallback statusCb) {
         List<McpConfigManager.McpEntry> entries = McpConfigManager.listServers(activity);
-        if (entries.isEmpty()) { statusCb.onStatus("لا توجد سيرفرات MCP مسجلة حالياً."); return; }
+        if (entries.isEmpty()) { statusCb.onStatus("لا توجد خوادم MCP مسجلة."); return; }
         String[] labels = new String[entries.size()];
         for (int i = 0; i < entries.size(); i++) labels[i] = entries.get(i).name + " -> " + entries.get(i).serverUrl;
         new AlertDialog.Builder(activity)
-                .setTitle("سيرفرات MCP المسجلة (اضغط على أي سيرفر خارجي لحذفه)")
+                .setTitle("خوادم MCP المسجلة")
                 .setItems(labels, (d, which) -> {
                     McpConfigManager.McpEntry chosen = entries.get(which);
                     if (McpConfigManager.BRIDGE_SERVER_NAME.equals(chosen.name)) {
-                        statusCb.onStatus("سيرفر android-bridge أساسي؛ يمكنك التحكم بصلاحياته من قسم جسر أندرويد.");
+                        statusCb.onStatus("خادم android-bridge أساسي ويمكن ضبطه من قسم جسر أندرويد.");
                         return;
                     }
                     McpConfigManager.removeServer(activity, chosen.name);
-                    statusCb.onStatus("تم حذف سيرفر MCP: " + chosen.name + ". أعد تشغيل الخادم للتطبيق.");
+                    statusCb.onStatus("تم حذف الخادم: " + chosen.name + ". أعد تشغيل الخادم.");
                 })
                 .setNegativeButton("إغلاق", null).show();
     }

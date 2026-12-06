@@ -23,7 +23,7 @@ public final class PluginDialogHelper {
                                   TextView statusBox, PluginsScreenController.Host host, Runnable onRefresh) {
         String msg = "الإصدار: " + entry.version + "\nالحجم: " + formatSize(entry.sizeBytes) + "\n\n"
                 + entry.description + "\n\n"
-                + (installed ? "الإضافة مثبتة ومفعّلة حالياً." : "اضغط تثبيت لتحميل الإضافة وتفعيلها فوراً.");
+                + (installed ? "الإضافة مثبتة ومفعّلة." : "اضغط تثبيت لتحميل الإضافة وتفعيلها.");
 
         AlertDialog.Builder b = new AlertDialog.Builder(activity).setTitle(entry.displayName).setMessage(msg);
         if (installed) {
@@ -35,7 +35,7 @@ public final class PluginDialogHelper {
                 onRefresh.run();
             });
         } else {
-            b.setPositiveButton("تثبيت وتفعيل الآن", (d, w) -> installAsync(activity, entry, statusBox, host, onRefresh));
+            b.setPositiveButton("تثبيت", (d, w) -> installAsync(activity, entry, statusBox, host, onRefresh));
         }
         b.setNegativeButton("إغلاق", null).show();
     }
@@ -43,7 +43,7 @@ public final class PluginDialogHelper {
     private static void installAsync(Activity activity, PluginCatalogParser.PluginEntry entry, TextView statusBox,
                                      PluginsScreenController.Host host, Runnable onRefresh) {
         host.onLiveStatus("بدأ تثبيت " + entry.displayName + "...");
-        statusBox.setText("جاري التحميل...");
+        statusBox.setText("جارٍ التحميل...");
         new Thread(() -> {
             try {
                 PluginStoreManager.installPlugin(activity, entry, msg -> {
@@ -52,9 +52,9 @@ public final class PluginDialogHelper {
                 });
                 onRefresh.run();
                 activity.runOnUiThread(() -> new AlertDialog.Builder(activity)
-                        .setTitle("تم التثبيت بنجاح")
-                        .setMessage("تم تثبيت وتفعيل " + entry.displayName + ".\nهل تريد إعادة تشغيل خادم Antigravity الآن لتظهر أدواتها فوراً؟")
-                        .setPositiveButton("إعادة تشغيل الخادم الآن", (d, w) -> host.onRestartHubRequested())
+                        .setTitle("تم التثبيت")
+                        .setMessage("تم تثبيت " + entry.displayName + ".\nهل تريد إعادة تشغيل الخادم الآن؟")
+                        .setPositiveButton("إعادة التشغيل الآن", (d, w) -> host.onRestartHubRequested())
                         .setNegativeButton("لاحقاً", null).show());
             } catch (Exception e) {
                 String err = "فشل تثبيت " + entry.displayName + ": " + e.getMessage();

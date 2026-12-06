@@ -17,7 +17,7 @@ public final class SettingsSummaryUpdater {
                 ? (HubService.runningInDebian ? "Debian لينكس" : "الوضع الأساسي")
                 : "قيد التشغيل";
         String bridge = (HubService.activeBridge != null && HubService.activeBridge.getPort() > 0)
-                ? "شغال (23 أداة MCP، منفذ " + HubService.activeBridge.getPort() + ")"
+                ? "متصل (منفذ " + HubService.activeBridge.getPort() + ")"
                 : "غير متصل";
         String ver = AppVersionInfo.formatSummaryLine(activity);
         if (debianReady) {

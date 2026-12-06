@@ -20,11 +20,11 @@ public final class MainTabBar {
         bar.setBackgroundColor(UiTheme.SURFACE);
         bar.setPadding(UiTheme.dp(a, 4), UiTheme.dp(a, 6), UiTheme.dp(a, 4), UiTheme.dp(a, 6));
 
-        hubBtn = UiTheme.makeTabButton(a, "أنتي جرافيتي", "تبويب واجهة أنتي جرافيتي الرئيسية");
-        browserBtn = UiTheme.makeTabButton(a, "المتصفح", "تبويب المتصفح الداخلي المدمج بدون كروم");
-        termBtn = UiTheme.makeTabButton(a, "التيرمينال", "تبويب تيرمينال لينكس وجلسات tmux");
-        filesBtn = UiTheme.makeTabButton(a, "الملفات", "تبويب مدير الملفات المدمج للبيئة والجهاز والكارت");
-        settingsBtn = UiTheme.makeTabButton(a, "الإعدادات", "تبويب أقسام الإعدادات المنظمة");
+        hubBtn = UiTheme.makeTabButton(a, "أنتي جرافيتي", "الرئيسية");
+        browserBtn = UiTheme.makeTabButton(a, "المتصفح", "المتصفح");
+        termBtn = UiTheme.makeTabButton(a, "التيرمينال", "التيرمينال");
+        filesBtn = UiTheme.makeTabButton(a, "الملفات", "الملفات");
+        settingsBtn = UiTheme.makeTabButton(a, "الإعدادات", "الإعدادات");
 
         hubBtn.setOnClickListener(v -> onSelect.onTabSelected(0));
         browserBtn.setOnClickListener(v -> onSelect.onTabSelected(1));

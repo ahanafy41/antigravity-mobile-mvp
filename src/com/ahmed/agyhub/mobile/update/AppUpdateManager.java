@@ -36,7 +36,7 @@ public final class AppUpdateManager {
     public static void checkForUpdates(Activity activity, boolean manual, StatusCallback cb) {
         if (busy) { if (manual && cb != null) cb.onStatus("هناك فحص أو تحميل تحديث جارٍ بالفعل."); return; }
         busy = true;
-        if (manual && cb != null) cb.onStatus("جاري التحقق من أحدث إصدار على GitHub...");
+        if (manual && cb != null) cb.onStatus("جارٍ التحقق من التحديثات...");
         new Thread(() -> {
             try {
                 UpdatePrefs.markCheckedNow(activity);
@@ -60,7 +60,7 @@ public final class AppUpdateManager {
     private static void downloadAndInstall(Activity act, AppUpdateChecker.ReleaseInfo info, StatusCallback cb) {
         if (busy) return;
         busy = true;
-        if (cb != null) cb.onStatus("جاري بدء تحميل Antigravity v" + info.version + "...");
+        if (cb != null) cb.onStatus("جارٍ تحميل التحديث v" + info.version + "...");
         new Thread(() -> {
             try {
                 File dir = UpdateApkProvider.getUpdatesDir(act);
@@ -68,7 +68,7 @@ public final class AppUpdateManager {
                 if (old != null) for (File f : old) f.delete();
                 File dest = new File(dir, "Antigravity-v" + info.version + ".apk");
                 UpdateHttpClient.downloadApk(info.apkDownloadUrl, dest, cb);
-                if (cb != null) cb.onStatus("اكتمل تحميل التحديث! جاري فتح شاشة التثبيت...");
+                if (cb != null) cb.onStatus("اكتمل التحميل. جارٍ فتح المثبّت...");
                 act.runOnUiThread(() -> UpdateInstaller.launchInstaller(act, dest, cb));
             } catch (Exception e) { if (cb != null) cb.onStatus("فشل تحميل التحديث: " + e.getMessage()); }
             finally { busy = false; }

@@ -31,14 +31,13 @@ public final class TerminalController implements TerminalToolbarBuilder.Actions 
         pane.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         termStatusText = new TextView(activity);
-        termStatusText.setText("تيرمينال لينكس جاهز في /root/workspace. اسحب للقراءة سطراً بسطر، واضغط على أي سطر لنسخه.");
+        termStatusText.setText("جاهز في /root/workspace. اضغط على أي سطر لنسخه.");
         termStatusText.setTextColor(UiTheme.MUTED); termStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         termStatusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         termStatusText.setPadding(UiTheme.dp(activity, 4), UiTheme.dp(activity, 4), UiTheme.dp(activity, 4), UiTheme.dp(activity, 8));
         pane.addView(termStatusText);
 
-        termLines.add("مرحباً بك في تيرمينال Debian لينكس (/root/workspace).");
-        termLines.add("كل سطر هنا عنصر مستقل لقارئ الشاشة، والضغط عليه ينسخه مباشرة.");
+        termLines.add("تيرمينال Debian جاهز (/root/workspace). اضغط على أي سطر لنسخه.");
         termListView = new ListView(activity);
         termListView.setBackgroundColor(UiTheme.CONSOLE_BG);
         termListView.setDivider(new ColorDrawable(UiTheme.SURFACE));

@@ -31,12 +31,12 @@ public final class SettingsMenuScreen {
                 UiTheme.dp(activity, 4), UiTheme.dp(activity, 10));
         col.addView(summaryText);
 
-        addCat(activity, col, "1. بيئة لينكس وحزمة المطورين (13 أداة)", () -> nav.openScreen(1));
-        addCat(activity, col, "2. جسر أندرويد (23 أداة MCP + تشخيص ذاتي)", () -> nav.openScreen(2));
-        addCat(activity, col, "3. الربط السحابي (Remote MCP و SSH / VPS)", () -> nav.openScreen(3));
-        addCat(activity, col, "4. الصلاحيات والطاقة (WakeLock، الموقع، الكاميرا، الملفات)", () -> nav.openScreen(4));
-        addCat(activity, col, "5. التحكم في الخادم والسجلات والتحديث (OTA)", () -> nav.openScreen(5));
-        addCat(activity, col, "6. متجر إضافات أندرويد (17 إضافة ARM64)", nav::openPlugins);
+        addCat(activity, col, "بيئة لينكس والأدوات", () -> nav.openScreen(1));
+        addCat(activity, col, "جسر أندرويد", () -> nav.openScreen(2));
+        addCat(activity, col, "الربط السحابي و SSH", () -> nav.openScreen(3));
+        addCat(activity, col, "الصلاحيات والطاقة", () -> nav.openScreen(4));
+        addCat(activity, col, "الخادم والتحديثات", () -> nav.openScreen(5));
+        addCat(activity, col, "متجر الإضافات", nav::openPlugins);
 
         Button agentTabBtn = UiTheme.makeMenuCategoryButton(activity, BrowserPrefs.statusLabel(activity));
         agentTabBtn.setOnClickListener(v -> {

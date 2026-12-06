@@ -12,7 +12,7 @@ public final class BridgeDiagnostics {
 
     public static String runFullReport() {
         AndroidBridgeServer b = HubService.activeBridge;
-        if (b == null || b.getPort() <= 0) return "[فشل] جسر أندرويد غير شغال حالياً. أعد تشغيل الخادم.";
+        if (b == null || b.getPort() <= 0) return "[فشل] جسر أندرويد غير متصل حالياً. أعد تشغيل الخادم.";
 
         StringBuilder sb = new StringBuilder();
         int[] counts = {0, 0}; // [passed, failed]

@@ -28,30 +28,30 @@ public final class SettingsServerScreen {
                                 SettingsDialogs.StatusCallback statusCb, Runnable onRefresh) {
         ScrollView scroll = UiTheme.makeSubScroll(activity);
         LinearLayout col = UiTheme.makeSubColumn(activity);
-        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع إلى قائمة الإعدادات", UiTheme.SURFACE);
+        Button backBtn = UiTheme.makeFullWidthButton(activity, "رجوع", UiTheme.SURFACE);
         backBtn.setOnClickListener(v -> onBack.run());
         col.addView(backBtn);
-        col.addView(UiTheme.makeSectionHeading(activity, "التحكم في الخادم والسجلات"));
+        col.addView(UiTheme.makeSectionHeading(activity, "الخادم والتحديثات"));
 
-        TextView logText = UiTheme.makeOutputBox(activity, "اضغط تحديث السجل لعرض آخر مخرجات الخادم.");
+        TextView logText = UiTheme.makeOutputBox(activity, "لا توجد سجلات بعد.");
 
-        addBtn(activity, col, "إعادة تشغيل خادم أنتي جرافيتي", UiTheme.PRIMARY, () -> {
-            statusCb.onStatus("تم طلب إعادة تشغيل الخادم.");
+        addBtn(activity, col, "إعادة تشغيل الخادم", UiTheme.PRIMARY, () -> {
+            statusCb.onStatus("جارٍ إعادة تشغيل الخادم...");
             host.onRestartHub(true);
         });
         engineBtn = addBtn(activity, col, DesktopEngineDialogs.getButtonLabel(activity), UiTheme.SUCCESS,
                 () -> DesktopEngineDialogs.show(activity, host, statusCb, logText, onRefresh));
-        addBtn(activity, col, "إعادة تشغيل التطبيق بالكامل (لتحديث الصلاحيات)", UiTheme.BTN, host::onRelaunchApp);
-        addBtn(activity, col, "إيقاف الخادم وإغلاق التطبيق بالكامل", UiTheme.DANGER, host::onStopAndExitApp);
-        addBtn(activity, col, "تحديث ونسخ سجل الخادم (hub.log)", UiTheme.SUCCESS, () -> {
+        addBtn(activity, col, "إعادة تشغيل التطبيق", UiTheme.BTN, host::onRelaunchApp);
+        addBtn(activity, col, "إغلاق التطبيق", UiTheme.DANGER, host::onStopAndExitApp);
+        addBtn(activity, col, "عرض ونسخ السجل", UiTheme.SUCCESS, () -> {
             String t = readLogTail(activity, 50);
             logText.setText(t);
-            UiTheme.copyToClipboard(activity, "سجل خادم أنتي جرافيتي", t);
-            statusCb.onStatus("تم تحديث ونسخ سجل الخادم.");
+            UiTheme.copyToClipboard(activity, "سجل الخادم", t);
+            statusCb.onStatus("تم تحديث السجل ونسخه.");
         });
 
-        col.addView(UiTheme.makeSectionHeading(activity, "تحديثات Antigravity التلقائية (OTA)"));
-        addBtn(activity, col, "التحقق من تحديث التطبيق الآن (v" + AppVersionInfo.getAppVersion(activity)
+        col.addView(UiTheme.makeSectionHeading(activity, "التحديثات"));
+        addBtn(activity, col, "التحقق من التحديثات (v" + AppVersionInfo.getAppVersion(activity)
                 + " | CLI v" + AppVersionInfo.getAntigravityCliVersion(activity) + ")", UiTheme.PRIMARY,
                 () -> AppUpdateManager.checkForUpdates(activity, true, msg -> {
                     statusCb.onStatus(msg);
@@ -61,7 +61,7 @@ public final class SettingsServerScreen {
         autoUpdateToggleBtn = addBtn(activity, col, "الفحص التلقائي عند الفتح", UiTheme.BTN, () -> {
             boolean next = !AppUpdateManager.isAutoCheckEnabled(activity);
             AppUpdateManager.setAutoCheckEnabled(activity, next);
-            statusCb.onStatus("الفحص التلقائي للتحديثات: " + (next ? "مفعّل" : "معطّل"));
+            statusCb.onStatus("الفحص التلقائي: " + (next ? "مفعّل" : "معطّل"));
             onRefresh.run();
         });
 
@@ -76,7 +76,7 @@ public final class SettingsServerScreen {
 
     public void refresh(Activity a) {
         engineBtn.setText(DesktopEngineDialogs.getButtonLabel(a));
-        autoUpdateToggleBtn.setText("الفحص التلقائي للتحديثات عند الفتح: " + (AppUpdateManager.isAutoCheckEnabled(a) ? "مفعّل" : "معطّل"));
+        autoUpdateToggleBtn.setText("الفحص التلقائي: " + (AppUpdateManager.isAutoCheckEnabled(a) ? "مفعّل" : "معطّل"));
     }
 
     private static String readLogTail(Activity a, int maxLines) {

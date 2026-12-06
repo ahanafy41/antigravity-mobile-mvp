@@ -52,10 +52,10 @@ public final class TerminalCommandRunner {
             return;
         }
         if (activeProcess != null) {
-            statusText.setText("هناك أمر قيد التشغيل، أوقفه أولاً أو انتظر انتهاءه.");
+            statusText.setText("هناك أمر قيد التشغيل حالياً.");
             return;
         }
-        statusText.setText("جاري تنفيذ الأمر: " + cmd);
+        statusText.setText("جارٍ تنفيذ: " + cmd);
         lineConsumer.onLine("root@debian:~# " + cmd);
 
         new Thread(() -> {
