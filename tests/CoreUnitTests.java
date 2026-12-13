@@ -6,11 +6,13 @@ import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
 import com.ahmed.agyhub.mobile.core.DesktopReleaseParser;
 import com.ahmed.agyhub.mobile.core.FileManagerPolicy;
 import com.ahmed.agyhub.mobile.core.HubOutputParser;
+import com.ahmed.agyhub.mobile.core.LinuxEnvConfigDefaults;
 import com.ahmed.agyhub.mobile.core.PluginCatalogParser;
 import com.ahmed.agyhub.mobile.core.SetupProgressFormatter;
 import com.ahmed.agyhub.mobile.core.TarPathUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,6 +35,7 @@ public final class CoreUnitTests {
         testBrowserTabPolicy();
         testDesktopReleaseParser();
         testFileManagerPolicy();
+        testLinuxEnvConfigDefaults();
         System.out.println("ALL CORE UNIT TESTS PASSED (" + passed + " assertions)");
     }
 
@@ -265,6 +268,26 @@ public final class CoreUnitTests {
         check("a\nb\nc".equals(FileManagerPolicy.joinLines(lines)), "joinLines roundtrip");
         check("سطر 2: (سطر فارغ)".equals(FileManagerPolicy.formatLineLabel(2, "")), "format empty line label");
         check("سطر 1: hi".equals(FileManagerPolicy.formatLineLabel(1, "hi")), "format non-empty line label");
+    }
+
+    private static void testLinuxEnvConfigDefaults() {
+        check(LinuxEnvConfigDefaults.EXTRA_AGENT_APT.contains("ripgrep"), "extra apt has ripgrep");
+        check(LinuxEnvConfigDefaults.EXTRA_AGENT_APT.contains("fd-find"), "extra apt has fd-find");
+        check(LinuxEnvConfigDefaults.EXTRA_AGENT_APT.contains("gh"), "extra apt has gh");
+        check(LinuxEnvConfigDefaults.NODE_OPTIONS_VALUE.contains("--max-old-space-size=1024"), "node heap limit set");
+        check(LinuxEnvConfigDefaults.NODE_OPTIONS_VALUE.contains("--dns-result-order=ipv4first"), "node ipv4first set");
+
+        Map<String, String> env = new HashMap<>();
+        LinuxEnvConfigDefaults.applyProotEnv(env);
+        check("cat".equals(env.get("PAGER")), "PAGER=cat applied");
+        check("cat".equals(env.get("GIT_PAGER")), "GIT_PAGER=cat applied");
+        check("-j2".equals(env.get("MAKEFLAGS")), "MAKEFLAGS=-j2 applied");
+        LinuxEnvConfigDefaults.applyProotEnv(null);
+
+        String guide = LinuxEnvConfigDefaults.buildDefaultGeminiGuide();
+        check(guide.contains("agy-android"), "guide documents agy-android");
+        check(guide.contains("/root/workspace"), "guide documents /root/workspace");
+        check(guide.contains("/sdcard") && guide.contains("/ext_sd"), "guide documents storage paths");
     }
 
     private static void check(boolean condition, String label) {

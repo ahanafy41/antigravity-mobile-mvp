@@ -34,6 +34,7 @@ public final class ProotProcessFactory {
         args.add("-b"); args.add(LinuxPaths.getPersistentGeminiDir(ctx).getAbsolutePath() + ":/root/.gemini");
         args.add("-b"); args.add(LinuxPaths.getPersistentSshDir(ctx).getAbsolutePath() + ":/root/.ssh");
         args.add("-b"); args.add(LinuxPaths.getLinuxTmpDir(ctx).getAbsolutePath() + ":/tmp");
+        args.add("-b"); args.add(LinuxPaths.getLinuxShmDir(ctx).getAbsolutePath() + ":/dev/shm");
         bindStorage(ctx, rootfs, ws, args);
         args.add("-w"); args.add(cwdInLinux != null ? cwdInLinux : "/root/workspace");
         for (String c : command) args.add(c);
@@ -49,6 +50,7 @@ public final class ProotProcessFactory {
         env.put("HOME", "/root"); env.put("USER", "root"); env.put("TERM", "xterm-256color");
         env.put("LANG", "C.UTF-8"); env.put("TMPDIR", "/tmp"); env.put("TZ", TimeZone.getDefault().getID());
         env.put("DEBIAN_FRONTEND", "noninteractive");
+        com.ahmed.agyhub.mobile.core.LinuxEnvConfigDefaults.applyProotEnv(env);
         env.put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
         return pb;
     }

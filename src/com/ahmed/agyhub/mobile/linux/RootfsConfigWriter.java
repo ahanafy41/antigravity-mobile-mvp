@@ -60,5 +60,6 @@ public final class RootfsConfigWriter {
         }
 
         AgyAndroidCliWriter.writeCliScript(rootfs);
+        GeminiEnvGuideWriter.writeIfMissing(ctx);
     }
 }

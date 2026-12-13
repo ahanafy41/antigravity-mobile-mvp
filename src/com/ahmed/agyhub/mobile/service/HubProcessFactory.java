@@ -46,7 +46,7 @@ public final class HubProcessFactory {
         }
         ProcessBuilder pb = LinuxEnv.buildProotProcess(ctx, "/root/workspace", args.toArray(new String[0]));
         pb.environment().put("AGY_ENABLE_HUB", "1");
-        pb.environment().put("NODE_OPTIONS", "--dns-result-order=ipv4first");
+        pb.environment().put("NODE_OPTIONS", com.ahmed.agyhub.mobile.core.LinuxEnvConfigDefaults.NODE_OPTIONS_VALUE);
         return pb;
     }
 
@@ -61,7 +61,8 @@ public final class HubProcessFactory {
         Map<String, String> env = pb.environment();
         env.put("HOME", homeDir.getAbsolutePath()); env.put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
         env.put("USER", "android"); env.put("TZ", TimeZone.getDefault().getID());
-        env.put("AGY_ENABLE_HUB", "1"); env.put("NODE_OPTIONS", "--dns-result-order=ipv4first");
+        env.put("AGY_ENABLE_HUB", "1");
+        env.put("NODE_OPTIONS", com.ahmed.agyhub.mobile.core.LinuxEnvConfigDefaults.NODE_OPTIONS_VALUE);
         env.put("PATH", binDir.getAbsolutePath() + ":/system/bin:/vendor/bin");
         return pb;
     }

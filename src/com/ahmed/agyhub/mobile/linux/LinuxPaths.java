@@ -51,6 +51,15 @@ public final class LinuxPaths {
         return d;
     }
 
+    public static File getLinuxShmDir(Context ctx) {
+        File d = new File(getLinuxTmpDir(ctx), com.ahmed.agyhub.mobile.core.LinuxEnvConfigDefaults.SHM_SUBDIR);
+        if (!d.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            d.mkdirs();
+        }
+        return d;
+    }
+
     public static boolean isInstalled(Context ctx) {
         File rootfs = getRootfsDir(ctx);
         return getReadyMarker(ctx).exists() && new File(rootfs, "usr/bin/env").exists();

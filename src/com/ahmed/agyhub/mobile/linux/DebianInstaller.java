@@ -17,7 +17,8 @@ public final class DebianInstaller {
 
     public static final String DEBIAN_ROOTFS_URL =
             "https://github.com/termux/proot-distro/releases/download/v4.29.0/debian-trixie-aarch64-pd-v4.29.0.tar.xz";
-    public static final String ESSENTIAL_APT = "bash curl ca-certificates git python3 tmux openssh-client jq unzip";
+    public static final String ESSENTIAL_APT = "bash curl ca-certificates git python3 tmux openssh-client jq unzip "
+            + com.ahmed.agyhub.mobile.core.LinuxEnvConfigDefaults.EXTRA_AGENT_APT;
     public static final String PACK_NODE = "nodejs npm";
     public static final String PACK_MEDIA = "python3-pip python3-venv ffmpeg";
     public static final String PACK_BUILD = "build-essential sqlite3";
