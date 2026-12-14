@@ -59,7 +59,7 @@ public final class LinuxFsUtils {
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(30000);
             conn.setInstanceFollowRedirects(false);
-            conn.setRequestProperty("User-Agent", "Antigravity/0.7.17");
+            conn.setRequestProperty("User-Agent", "Antigravity/0.7.18");
             int code = conn.getResponseCode();
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");

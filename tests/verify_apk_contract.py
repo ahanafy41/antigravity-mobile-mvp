@@ -16,6 +16,7 @@ REQUIRED_ENTRIES = [
     "resources.arsc",
     "assets/a11y_fix.js",
     "assets/a11y_typeahead_core.js",
+    "assets/a11y_typeahead_bridge.js",
     "assets/a11y_typeahead_ui.js",
     "assets/a11y_typeahead.js",
     "assets/antigravity_version.txt",

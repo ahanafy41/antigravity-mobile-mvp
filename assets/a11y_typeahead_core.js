@@ -10,13 +10,7 @@
     if (!match) return null;
     const token = match[1];
     const start = pos - token.length;
-    return {
-      trigger: token.charAt(0),
-      query: token.slice(1),
-      token,
-      start,
-      end: pos
-    };
+    return { trigger: token.charAt(0), query: token.slice(1), token, start, end: pos };
   }
 
   function replaceTriggerToken(text, triggerInfo, replacement) {
@@ -25,12 +19,13 @@
     }
     const prefix = text.slice(0, triggerInfo.start);
     const suffix = text.slice(triggerInfo.end);
+    if (!replacement) {
+      const cleanSuffix = (prefix.endsWith(' ') && suffix.startsWith(' ')) ? suffix.slice(1) : suffix;
+      return { text: prefix + cleanSuffix, cursorPos: prefix.length };
+    }
     const needsSpace = suffix.length === 0 || !/^\s/.test(suffix);
     const inserted = needsSpace ? replacement + ' ' : replacement;
-    return {
-      text: prefix + inserted + suffix,
-      cursorPos: prefix.length + inserted.length
-    };
+    return { text: prefix + inserted + suffix, cursorPos: prefix.length + inserted.length };
   }
 
   function formatInsertionText(trigger, label) {
@@ -99,47 +94,14 @@
         if (!info) continue;
         const prev = results[results.length - 1];
         if (prev && prev.label === info.label && prev.description === info.description) continue;
-        results.push({
-          label: info.label,
-          description: info.description,
-          category: info.category,
-          element: el,
-          index: results.length
-        });
+        results.push({ label: info.label, description: info.description, category: info.category, element: el, index: results.length });
       }
       if (results.length > 0) break;
     }
     return results;
   }
 
-  function insertTokenIntoLexical(bridge, ce, token, preserveExisting) {
-    bridge.setTypeaheadSyncing(true);
-    try {
-      try { ce.focus({ preventScroll: true }); } catch {}
-      if (!preserveExisting) bridge.clearEditorIfNeeded(ce);
-      bridge.setSelectionIn(ce, false);
-      let inserted = false;
-      try { inserted = document.execCommand('insertText', false, token); } catch {}
-      if (!inserted) bridge.dispatchPaste(ce, token);
-      bridge.setSelectionIn(ce, false);
-    } finally {
-      bridge.setTypeaheadSyncing(false);
-    }
-  }
-
-  function clickNativeElement(el) {
-    if (!el || !el.isConnected) return false;
-    try {
-      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      el.click();
-      return true;
-    } catch { return false; }
-  }
-
-  const api = {
-    extractActiveTrigger, replaceTriggerToken, formatInsertionText,
-    findNativeMenuOptions, insertTokenIntoLexical, clickNativeElement
-  };
+  const api = { extractActiveTrigger, replaceTriggerToken, formatInsertionText, findNativeMenuOptions };
   if (typeof window !== 'undefined') window.__agyTypeaheadCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

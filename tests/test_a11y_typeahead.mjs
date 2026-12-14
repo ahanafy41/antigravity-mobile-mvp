@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const core = require('../assets/a11y_typeahead_core.js');
+const domBridge = require('../assets/a11y_typeahead_bridge.js');
 
 function makeEl({ text = '', ariaLabel = '', hidden = false, display = '', own = false, parent = null } = {}) {
   return {
@@ -60,6 +61,10 @@ test('replaceTriggerToken replaces active token and preserves spacing', () => {
     text: 'check @a11y_fix.js ',
     cursorPos: 19
   });
+  const delOnly = core.extractActiveTrigger('@', 1);
+  assert.deepEqual(core.replaceTriggerToken('@', delOnly, ''), { text: '', cursorPos: 0 });
+  const delMid = core.extractActiveTrigger('run /pl now', 7);
+  assert.deepEqual(core.replaceTriggerToken('run /pl now', delMid, ''), { text: 'run now', cursorPos: 4 });
 });
 
 test('formatInsertionText normalizes prefixes without doubling', () => {
@@ -106,4 +111,34 @@ test('findNativeMenuOptions prioritizes aria-controls linked container', () => {
   assert.equal(results.length, 1);
   assert.equal(results[0].label, 'a11y_fix.js');
   assert.equal(results[0].description, 'assets/a11y_fix.js');
+});
+
+
+test('dismissNativeMenu sends Escape, clears when requested, and restores focus', () => {
+  const events = [];
+  let cleared = 0;
+  let syncingStates = [];
+  let prevFocused = false;
+  const prevEl = { focus: () => { prevFocused = true; } };
+  globalThis.document = { activeElement: prevEl };
+  globalThis.KeyboardEvent = class { constructor(type, opts) { this.type = type; this.key = opts.key; } };
+
+  const bridge = {
+    setTypeaheadSyncing: (v) => syncingStates.push(v),
+    clearEditorIfNeeded: () => { cleared++; }
+  };
+  const ce = {
+    focus: () => {},
+    blur: () => {},
+    dispatchEvent: (e) => events.push(e.type + ':' + e.key)
+  };
+
+  domBridge.dismissNativeMenu(bridge, ce, true);
+  assert.deepEqual(events, ['keydown:Escape', 'keyup:Escape']);
+  assert.equal(cleared, 1);
+  assert.equal(prevFocused, true);
+  assert.deepEqual(syncingStates, [true, false]);
+
+  domBridge.dismissNativeMenu(bridge, ce, false);
+  assert.equal(cleared, 1);
 });

@@ -56,7 +56,7 @@
     const closeBtn = doc.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'no-focus-agent-input';
-    closeBtn.setAttribute('aria-label', 'إغلاق قائمة الاقتراحات');
+    closeBtn.setAttribute('aria-label', 'إغلاق القائمة وحذف العلامة');
     closeBtn.textContent = 'إغلاق';
     closeBtn.style.cssText = CLOSE_STYLE;
     closeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); });

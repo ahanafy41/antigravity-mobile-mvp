@@ -19,6 +19,7 @@ public final class MainJsPatcher {
     private static final String[] A11Y_ASSETS = {
             "a11y_fix.js",
             "a11y_typeahead_core.js",
+            "a11y_typeahead_bridge.js",
             "a11y_typeahead_ui.js",
             "a11y_typeahead.js"
     };
