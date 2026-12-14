@@ -142,3 +142,70 @@ test('dismissNativeMenu sends Escape, clears when requested, and restores focus'
   domBridge.dismissNativeMenu(bridge, ce, false);
   assert.equal(cleared, 1);
 });
+
+test('bindTypeaheadEvents ignores pointerdown outside (TalkBack double-tap) and dismisses only on outside click', () => {
+  const docListeners = {};
+  const taListeners = {};
+  globalThis.document = {
+    addEventListener: (type, fn) => { docListeners[type] = fn; }
+  };
+  const ta = { addEventListener: (type, fn) => { taListeners[type] = fn; } };
+  const panelEl = { contains: (t) => t === 'inside-panel' };
+  const wrap = { contains: (t) => t === 'inside-wrap' };
+  const panel = { getPanelEl: () => panelEl, isOpen: () => true };
+  let dismissed = 0;
+
+  domBridge.bindTypeaheadEvents(ta, wrap, panel, {
+    onSync: () => {},
+    onDismiss: () => { dismissed++; },
+    isActive: () => true
+  });
+
+  assert.equal(docListeners.pointerdown, undefined, 'pointerdown must not be bound on document');
+  assert.equal(typeof docListeners.click, 'function', 'outside click listener should be bound');
+
+  docListeners.click({ target: 'inside-panel', defaultPrevented: false });
+  assert.equal(dismissed, 0);
+  docListeners.click({ target: 'outside', defaultPrevented: true });
+  assert.equal(dismissed, 0);
+  docListeners.click({ target: 'outside', defaultPrevented: false });
+  assert.equal(dismissed, 1);
+});
+
+test('activateNativeOption guards focus syncing and handles null liveCe safely', async () => {
+  const syncStates = [];
+  let clicked = 0;
+  let doneCalled = 0;
+  globalThis.MouseEvent = class { constructor(type) { this.type = type; } };
+  const bridge = { setTypeaheadSyncing: (v) => syncStates.push(v) };
+  const nativeEl = {
+    isConnected: true,
+    dispatchEvent: () => {},
+    click: () => { clicked++; }
+  };
+  const liveCe = { textContent: '' };
+
+  await new Promise((resolve) => {
+    domBridge.activateNativeOption(
+      core, bridge, liveCe, null,
+      { trigger: '/', token: '/', start: 0, end: 1 },
+      { label: 'deep-debugger', element: nativeEl },
+      0, false,
+      () => { doneCalled++; resolve(); }
+    );
+  });
+
+  assert.equal(clicked, 1);
+  assert.equal(doneCalled, 1);
+  assert.deepEqual(syncStates, [true, false]);
+
+  let nullDone = false;
+  domBridge.activateNativeOption(
+    core, bridge, null, null,
+    { trigger: '/', token: '/', start: 0, end: 1 },
+    { label: 'plan', element: null },
+    0, false,
+    () => { nullDone = true; }
+  );
+  assert.equal(nullDone, true);
+});

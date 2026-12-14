@@ -21,6 +21,7 @@
     if (!el || !el.isConnected) return false;
     try {
       el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
       el.click();
       return true;
     } catch { return false; }
@@ -44,14 +45,17 @@
   }
 
   function activateNativeOption(core, bridge, liveCe, panelEl, trig, item, index, preserveExisting, onDone) {
+    if (!liveCe) { if (onDone) onDone(false); return; }
+    if (bridge && bridge.setTypeaheadSyncing) bridge.setTypeaheadSyncing(true);
     const finish = () => {
       setTimeout(() => {
-        const ceEmpty = !((liveCe.textContent || '').trim());
-        onDone(trig.trigger === '/' && ceEmpty);
+        if (bridge && bridge.setTypeaheadSyncing) bridge.setTypeaheadSyncing(false);
+        if (onDone) onDone(false);
       }, 65);
     };
-    if (clickNativeElement(item.element)) { finish(); return; }
+    if (clickNativeElement(item && item.element)) { finish(); return; }
     insertTokenIntoLexical(bridge, liveCe, trig.token, preserveExisting);
+    if (bridge && bridge.setTypeaheadSyncing) bridge.setTypeaheadSyncing(true);
     setTimeout(() => {
       const refreshed = core.findNativeMenuOptions(document, panelEl, liveCe);
       const match = refreshed.find(o => o.label === item.label) || refreshed[index];
@@ -75,11 +79,11 @@
     ta.addEventListener('keyup', (e) => {
       if (e.key === 'Backspace' || e.key === 'Delete') handlers.onSync();
     });
-    document.addEventListener('pointerdown', (e) => {
-      if (!handlers.isActive()) return;
+    document.addEventListener('click', (e) => {
+      if (!handlers.isActive() || e.defaultPrevented) return;
       if (panel.getPanelEl().contains(e.target) || wrap.contains(e.target)) return;
       handlers.onDismiss(false);
-    }, true);
+    });
     ta.addEventListener('keydown', (e) => {
       if (!panel.isOpen()) return;
       if (e.key === 'ArrowDown') { e.preventDefault(); panel.moveSelection(1); }

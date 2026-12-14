@@ -35,8 +35,8 @@
       btn.appendChild(desc);
     }
 
-    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); });
-    btn.addEventListener('click', (e) => { e.preventDefault(); onPick(idx); });
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); onPick(item, idx); });
     return btn;
   }
 
@@ -78,9 +78,9 @@
     function renderItems() {
       listEl.innerHTML = '';
       currentItems.forEach((item, idx) => {
-        const btn = buildOptionButton(item, idx, activeIdx, (picked) => {
-          activeIdx = picked;
-          if (callbacks && callbacks.onSelect) callbacks.onSelect(currentItems[picked], picked);
+        const btn = buildOptionButton(item, idx, activeIdx, (pickedItem, pickedIdx) => {
+          activeIdx = pickedIdx;
+          if (callbacks && callbacks.onSelect) callbacks.onSelect(pickedItem, pickedIdx);
         });
         listEl.appendChild(btn);
       });

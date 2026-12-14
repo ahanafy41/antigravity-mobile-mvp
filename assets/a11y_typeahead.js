@@ -78,28 +78,27 @@
       } else { panel.hide(); ta.dataset.agyTypeaheadOpen = '0'; }
     }
 
-    function applySelectionToTextarea(triggerObj, item, clearedByCommand) {
-      if (clearedByCommand) {
-        const res = core.replaceTriggerToken(ta.value, triggerObj, '');
-        ta.value = res.text.trim() ? res.text : '';
-        bridge.announce('تم تنفيذ الأمر ' + item.label);
-      } else {
-        const formatted = core.formatInsertionText(triggerObj.trigger, item.label);
-        const res = core.replaceTriggerToken(ta.value, triggerObj, formatted);
-        ta.value = res.text;
-        ta.setSelectionRange(res.cursorPos, res.cursorPos);
-        if (triggerObj.trigger === '@') { hasNativeMentions = true; insertedMentions.push(formatted); }
-        bridge.announce('تم اختيار ' + item.label);
-      }
+    function applySelectionToTextarea(triggerObj, item) {
+      const formatted = core.formatInsertionText(triggerObj.trigger, item.label);
+      const res = core.replaceTriggerToken(ta.value, triggerObj, formatted);
+      ta.value = res.text;
+      ta.setSelectionRange(res.cursorPos, res.cursorPos);
+      if (triggerObj.trigger === '@') { hasNativeMentions = true; insertedMentions.push(formatted); }
       nativeSynced = false;
       closePanel(false);
       ta.focus({ preventScroll: true });
+      bridge.announce('تم اختيار ' + item.label);
     }
 
     function handleSelect(item, index) {
-      const trig = activeTrigger;
+      if (!item) return;
+      const trig = activeTrigger || core.extractActiveTrigger(ta.value, ta.selectionStart);
       if (!trig) return;
-      dom.activateNativeOption(core, bridge, getLiveCe(), panel.getPanelEl(), trig, item, index, hasNativeMentions, (c) => applySelectionToTextarea(trig, item, c));
+      const preserveExisting = hasNativeMentions;
+      applySelectionToTextarea(trig, item);
+      dom.activateNativeOption(core, bridge, getLiveCe(), panel.getPanelEl(), trig, item, index, preserveExisting, () => {
+        ta.focus({ preventScroll: true });
+      });
     }
 
     function scheduleSync() {
