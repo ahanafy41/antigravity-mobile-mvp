@@ -1,5 +1,5 @@
 (()=>{
-  const VERSION = '5';
+  const VERSION = '6';
   if (window.__agyA11yObserver && window.__agyA11yVersion === VERSION) {
     return 'already';
   }
@@ -112,6 +112,9 @@
 
   // --- PART 2: Stable accessible input box (Lexical paste-first, verified delivery, no focus theft) ---
   let isSending = false;
+  let isSyncingTypeahead = false;
+  const inputHooks = [];
+  const activeContexts = new WeakMap();
 
   function restoreLexicalParagraphs(ce) {
     if (!ce) return;
@@ -260,7 +263,7 @@
     if (!ce || ce.dataset.agyFocusGuard === '1') return;
     ce.dataset.agyFocusGuard = '1';
     ce.addEventListener('focus', () => {
-      if (!isSending) {
+      if (!isSending && !isSyncingTypeahead) {
         const ta = box.querySelector('textarea[data-agy-accessible-box="1"]') || document.getElementById('accessible-box');
         if (ta) ta.focus({ preventScroll: true });
       }
@@ -276,12 +279,14 @@
     restoreLexicalParagraphs(ce);
 
     const existingWrap = box.querySelector('[data-agy-input-wrap="1"]');
-    if (existingWrap && existingWrap.dataset.agyV5 === '1' && existingWrap.isConnected && existingWrap.parentElement === parent) {
+    if (existingWrap && existingWrap.dataset.agyV6 === '1' && existingWrap.isConnected && existingWrap.parentElement === parent) {
       if (ce.getAttribute('aria-hidden') !== 'true') ce.setAttribute('aria-hidden', 'true');
       if (ce.getAttribute('tabindex') !== '-1') ce.setAttribute('tabindex', '-1');
-      if (!isSending && ce.style.left !== '-9999px') ce.setAttribute('style', HIDDEN_CE_STYLE);
+      if (!isSending && !isSyncingTypeahead && ce.style.left !== '-9999px') ce.setAttribute('style', HIDDEN_CE_STYLE);
       attachFocusGuard(ce, box);
       hideSiblingPlaceholders(parent, ce, existingWrap);
+      const existingCtx = activeContexts.get(box);
+      if (existingCtx) inputHooks.forEach(fn => { try { fn(existingCtx); } catch {} });
       return;
     }
 
@@ -307,7 +312,7 @@
     const wrap = document.createElement('div');
     wrap.className = 'no-focus-agent-input';
     wrap.dataset.agyInputWrap = '1';
-    wrap.dataset.agyV5 = '1';
+    wrap.dataset.agyV6 = '1';
     if (!document.getElementById('agy-input-wrap')) wrap.id = 'agy-input-wrap';
     wrap.style.cssText = 'display:flex;align-items:flex-end;gap:8px;width:100%;';
 
@@ -334,8 +339,14 @@
     btn.textContent = 'إرسال';
     btn.style.cssText = 'min-width:64px;min-height:48px;padding:8px 14px;border-radius:10px;background:#2563eb;color:#fff;font-weight:600;font-size:14px;flex-shrink:0;cursor:pointer;border:none;';
 
+    const ctx = { box, wrap, ta, ce, prepareSend: null, resetTypeahead: null };
+    activeContexts.set(box, ctx);
+
     function finishSend(cleared, statusMsg) {
-      if (cleared) ta.value = '';
+      if (cleared) {
+        ta.value = '';
+        if (ctx.resetTypeahead) try { ctx.resetTypeahead(); } catch {}
+      }
       setTimeout(() => {
         isSending = false;
         btn.disabled = false;
@@ -358,12 +369,7 @@
       btn.disabled = true;
 
       try {
-        injectTextIntoEditor(liveCe, text, (inserted) => {
-          if (!inserted) {
-            finishSend(false, 'تعذر إدخال النص، النص محفوظ في مربع الكتابة');
-            return;
-          }
-
+        const submitAfterInsert = () => {
           let attempts = 0;
           const maxAttempts = 20;
           function trySubmit() {
@@ -405,6 +411,19 @@
             }, 140);
           }
           trySubmit();
+        };
+
+        if (ctx.prepareSend && ctx.prepareSend(liveCe, text)) {
+          submitAfterInsert();
+          return;
+        }
+
+        injectTextIntoEditor(liveCe, text, (inserted) => {
+          if (!inserted) {
+            finishSend(false, 'تعذر إدخال النص، النص محفوظ في مربع الكتابة');
+            return;
+          }
+          submitAfterInsert();
         });
       } catch {
         finishSend(false, 'حدث خطأ أثناء الإرسال، النص ما زال محفوظاً');
@@ -417,6 +436,7 @@
     });
 
     ta.addEventListener('keydown', (e) => {
+      if (ta.dataset.agyTypeaheadOpen === '1') return;
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
         sendMessage();
@@ -427,6 +447,7 @@
     wrap.appendChild(btn);
     parent.insertBefore(wrap, ce);
     hideSiblingPlaceholders(parent, ce, wrap);
+    inputHooks.forEach(fn => { try { fn(ctx); } catch {} });
     if (wasFocused) ta.focus({ preventScroll: true });
   }
 
@@ -515,6 +536,24 @@
       link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
     } catch {}
   }
+
+  window.__agyA11yBridge = {
+    announce,
+    setTypeaheadSyncing: (v) => { isSyncingTypeahead = !!v; },
+    isTypeaheadSyncing: () => isSyncingTypeahead,
+    injectTextIntoEditor,
+    clearEditorIfNeeded,
+    setSelectionIn,
+    dispatchPaste,
+    registerInputHook: (fn) => {
+      if (typeof fn !== 'function') return;
+      inputHooks.push(fn);
+      document.querySelectorAll('[data-testid="agent-input-box"]').forEach((b) => {
+        const c = activeContexts.get(b);
+        if (c) try { fn(c); } catch {}
+      });
+    }
+  };
 
   ensurePwaManifest();
   scanAll();

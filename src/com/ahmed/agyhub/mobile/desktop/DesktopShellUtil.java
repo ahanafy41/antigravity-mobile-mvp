@@ -19,7 +19,7 @@ final class DesktopShellUtil {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(15000);
-        conn.setRequestProperty("User-Agent", "Antigravity-Android/0.7.5");
+        conn.setRequestProperty("User-Agent", "Antigravity-Android/0.7.17");
         try (InputStream is = conn.getInputStream()) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];

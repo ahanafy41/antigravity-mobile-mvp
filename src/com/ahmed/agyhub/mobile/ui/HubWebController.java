@@ -26,7 +26,7 @@ public final class HubWebController {
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     public HubWebController(Activity activity, Host host) {
         this.activity = activity;
-        String a11yScript = MainJsPatcher.readAssetText(activity, "a11y_fix.js");
+        String a11yScript = MainJsPatcher.readA11yBundle(activity);
         LinearLayout pane = new LinearLayout(activity);
         pane.setOrientation(LinearLayout.VERTICAL);
         pane.setLayoutParams(new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
