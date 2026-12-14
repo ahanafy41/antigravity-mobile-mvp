@@ -21,6 +21,7 @@ public final class SettingsController {
         void onRequestCameraPermission();
         void onRequestAllFilesPermission();
         boolean hasAllFilesPermission();
+        void onHubDesktopModeChanged(boolean enabled);
     }
 
     private final Activity activity;

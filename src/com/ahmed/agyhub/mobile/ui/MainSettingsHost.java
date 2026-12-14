@@ -32,4 +32,5 @@ public final class MainSettingsHost implements SettingsController.Host {
     @Override public void onRequestCameraPermission() { PermissionRequester.requestCamera(activity, settings); }
     @Override public boolean hasAllFilesPermission() { return PermissionRequester.hasAllFiles(activity); }
     @Override public void onRequestAllFilesPermission() { PermissionRequester.requestAllFiles(activity, settings); }
+    @Override public void onHubDesktopModeChanged(boolean enabled) { hub.applyDesktopWebMode(enabled); }
 }

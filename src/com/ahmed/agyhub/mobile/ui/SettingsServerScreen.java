@@ -8,6 +8,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.ahmed.agyhub.mobile.desktop.DesktopEngineDialogs;
+import com.ahmed.agyhub.mobile.desktop.HubDesktopModeHelper;
 import com.ahmed.agyhub.mobile.update.AppUpdateManager;
 
 import java.io.BufferedReader;
@@ -22,7 +23,7 @@ import java.util.Deque;
 public final class SettingsServerScreen {
 
     public final View view;
-    private final Button engineBtn, autoUpdateToggleBtn;
+    private final Button engineBtn, desktopWebModeBtn, autoUpdateToggleBtn;
 
     public SettingsServerScreen(Activity activity, Runnable onBack, SettingsController.Host host,
                                 SettingsDialogs.StatusCallback statusCb, Runnable onRefresh) {
@@ -41,6 +42,8 @@ public final class SettingsServerScreen {
         });
         engineBtn = addBtn(activity, col, DesktopEngineDialogs.getButtonLabel(activity), UiTheme.SUCCESS,
                 () -> DesktopEngineDialogs.show(activity, host, statusCb, logText, onRefresh));
+        desktopWebModeBtn = addBtn(activity, col, HubDesktopModeHelper.getButtonLabel(activity), UiTheme.BTN,
+                () -> HubDesktopModeHelper.toggle(activity, host, statusCb, onRefresh));
         addBtn(activity, col, "إعادة تشغيل التطبيق", UiTheme.BTN, host::onRelaunchApp);
         addBtn(activity, col, "إغلاق التطبيق", UiTheme.DANGER, host::onStopAndExitApp);
         addBtn(activity, col, "عرض ونسخ السجل", UiTheme.SUCCESS, () -> {
@@ -76,6 +79,7 @@ public final class SettingsServerScreen {
 
     public void refresh(Activity a) {
         engineBtn.setText(DesktopEngineDialogs.getButtonLabel(a));
+        desktopWebModeBtn.setText(HubDesktopModeHelper.getButtonLabel(a));
         autoUpdateToggleBtn.setText("الفحص التلقائي: " + (AppUpdateManager.isAutoCheckEnabled(a) ? "مفعّل" : "معطّل"));
     }
 

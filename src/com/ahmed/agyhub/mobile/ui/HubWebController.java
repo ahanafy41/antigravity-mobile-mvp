@@ -11,6 +11,8 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.ahmed.agyhub.mobile.desktop.HubDesktopModeHelper;
+
 public final class HubWebController {
     public interface Host { void onRestartHubRequested(); void onRequestMicPermissionForWeb(); }
     private final Activity activity;
@@ -18,6 +20,7 @@ public final class HubWebController {
     private final TextView hubStatusText;
     private final android.webkit.WebView webView;
     private final HubWebChromeClient chromeClient;
+    private final String defaultMobileUa;
     private String loadedUrl = null;
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
@@ -50,6 +53,8 @@ public final class HubWebController {
         webView.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         webView.setBackgroundColor(UiTheme.BG);
         WebSettings s = webView.getSettings();
+        defaultMobileUa = s.getUserAgentString();
+        HubDesktopModeHelper.applyToWebView(webView, defaultMobileUa, HubDesktopModeHelper.isEnabled(activity));
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         s.setSupportMultipleWindows(true); s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setMediaPlaybackRequiresUserGesture(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
@@ -70,6 +75,12 @@ public final class HubWebController {
     public View getView() { return rootView; }
     public void resetLoadedUrl() { loadedUrl = null; }
     public void updateStatus(String text) { activity.runOnUiThread(() -> hubStatusText.setText(text)); }
+    public void applyDesktopWebMode(boolean enabled) {
+        activity.runOnUiThread(() -> {
+            HubDesktopModeHelper.applyToWebView(webView, defaultMobileUa, enabled);
+            if (loadedUrl != null) { updateStatus("جارٍ إعادة تحميل الصفحة..."); webView.reload(); }
+        });
+    }
     public void onMicPermissionResult(boolean granted) { chromeClient.onMicPermissionResult(granted); }
     public boolean canGoBack() { return webView != null && webView.canGoBack(); }
     public void goBack() { if (webView != null) webView.goBack(); }
