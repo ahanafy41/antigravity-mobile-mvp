@@ -21,7 +21,9 @@ public final class MainJsPatcher {
             "a11y_typeahead_core.js",
             "a11y_typeahead_bridge.js",
             "a11y_typeahead_ui.js",
-            "a11y_typeahead.js"
+            "a11y_typeahead.js",
+            "a11y_submenu_core.js",
+            "a11y_submenu.js"
     };
 
     public static String readA11yBundle(Context ctx) {
