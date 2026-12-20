@@ -1,7 +1,10 @@
 package com.ahmed.agyhub.mobile.browser;
 
 import android.app.Activity;
+import android.net.http.SslError;
+import android.os.Message;
 import android.webkit.CookieManager;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebView;
 import com.ahmed.agyhub.mobile.core.BrowserTabPolicy;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +20,7 @@ public final class BrowserTabSession {
     public final String owner;
     public final WebView webView;
     private final String mobileUa;
+    private final BrowserPopupManager popupManager;
     public volatile String url = "";
     public volatile String title = "";
     public volatile String lastError = "";
@@ -27,11 +31,16 @@ public final class BrowserTabSession {
     BrowserTabSession(Activity activity, String id, String owner, boolean desktopMode, Events events) {
         this.id = id;
         this.owner = owner;
+        this.popupManager = new BrowserPopupManager(activity);
         BrowserWebViewFactory.ConfiguredWebView created = BrowserWebViewFactory.create(activity);
         this.webView = created.webView;
         this.mobileUa = created.mobileUa;
         setDesktopModeOnUi(desktopMode);
-        InAppBrowserClients.attach(webView, new InAppBrowserClients.Hooks() {
+        InAppBrowserClients.attach(webView, createClientHooks(activity, events));
+    }
+
+    private InAppBrowserClients.Hooks createClientHooks(Activity activity, Events events) {
+        return new InAppBrowserClients.Hooks() {
             @Override public void onStart(String u) {
                 loading = true; lastError = ""; url = u;
                 events.onTabUpdated(BrowserTabSession.this, "جارٍ التحميل: " + url);
@@ -39,8 +48,7 @@ public final class BrowserTabSession {
             @Override public void onFinish(String u, String t) {
                 loading = false; if (!u.isEmpty()) url = u; title = t;
                 if (BrowserTabSession.this.desktopMode) applyViewportScriptOnUi();
-                events.onTabUpdated(BrowserTabSession.this,
-                        title.isEmpty() ? "تم تحميل الصفحة" : "تم التحميل: " + title);
+                events.onTabUpdated(BrowserTabSession.this, title.isEmpty() ? "تم تحميل الصفحة" : "تم التحميل: " + title);
                 CountDownLatch l = loadLatch; if (l != null) l.countDown();
             }
             @Override public void onError(String msg) {
@@ -48,11 +56,11 @@ public final class BrowserTabSession {
                 events.onTabUpdated(BrowserTabSession.this, "خطأ في التحميل: " + msg);
                 CountDownLatch l = loadLatch; if (l != null) l.countDown();
             }
-            @Override public void onTitle(String t) {
-                title = t;
-                events.onTabUpdated(BrowserTabSession.this, null);
-            }
-        });
+            @Override public void onTitle(String t) { title = t; events.onTabUpdated(BrowserTabSession.this, null); }
+            @Override public void onSslError(SslErrorHandler h, SslError err) { BrowserLanSslHelper.handleSslError(activity, h, err); }
+            @Override public boolean onCreateWindow(Message msg) { return popupManager.openPopup(msg); }
+            @Override public void onCloseWindow() { popupManager.dismissPopup(); }
+        };
     }
 
     void setDesktopModeOnUi(boolean desktop) {
@@ -74,6 +82,7 @@ public final class BrowserTabSession {
     }
 
     void destroyOnUi() {
+        popupManager.dismissPopup();
         webView.stopLoading();
         webView.destroy();
     }

@@ -35,6 +35,9 @@ final class BrowserWebViewFactory {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setDatabaseEnabled(true);
+        ws.setSupportMultipleWindows(true);
+        ws.setJavaScriptCanOpenWindowsAutomatically(true);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         ws.setAllowFileAccess(false);
         ws.setAllowContentAccess(false);
         ws.setLoadWithOverviewMode(true);

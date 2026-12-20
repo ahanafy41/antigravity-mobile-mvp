@@ -1,6 +1,8 @@
 import com.ahmed.agyhub.mobile.core.AppUpdateChecker;
 import com.ahmed.agyhub.mobile.core.BridgePolicy;
 import com.ahmed.agyhub.mobile.core.BrowserJsCodec;
+import com.ahmed.agyhub.mobile.core.BrowserLocalNetworkPolicy;
+import com.ahmed.agyhub.mobile.core.BrowserPopupPolicy;
 import com.ahmed.agyhub.mobile.core.BrowserTabPolicy;
 import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
 import com.ahmed.agyhub.mobile.core.DesktopReleaseParser;
@@ -32,6 +34,7 @@ public final class CoreUnitTests {
         testAppUpdateChecker();
         testPluginCatalogParser();
         testBrowserUrlPolicy();
+        testBrowserPopupAndLocalNetworkPolicy();
         testBrowserTabPolicy();
         testDesktopReleaseParser();
         testFileManagerPolicy();
@@ -288,6 +291,31 @@ public final class CoreUnitTests {
         check(guide.contains("agy-android"), "guide documents agy-android");
         check(guide.contains("/root/workspace"), "guide documents /root/workspace");
         check(guide.contains("/sdcard") && guide.contains("/ext_sd"), "guide documents storage paths");
+    }
+
+    private static void testBrowserPopupAndLocalNetworkPolicy() {
+        check(BrowserPopupPolicy.canOpenPopup(0), "popup depth 0 allowed");
+        check(BrowserPopupPolicy.canOpenPopup(1), "popup depth 1 allowed");
+        check(!BrowserPopupPolicy.canOpenPopup(BrowserPopupPolicy.MAX_POPUP_DEPTH), "popup max depth blocked");
+        check(!BrowserPopupPolicy.canOpenPopup(-1), "negative popup depth blocked");
+        check(BrowserPopupPolicy.isAllowedPopupUrl("about:blank"), "about:blank popup allowed");
+        check(BrowserPopupPolicy.isAllowedPopupUrl("https://accounts.google.com/o/oauth2/auth"), "https popup allowed");
+        check(!BrowserPopupPolicy.isAllowedPopupUrl("javascript:alert(1)"), "javascript popup blocked");
+        check(!BrowserPopupPolicy.isAllowedPopupUrl("file:///etc/passwd"), "file popup blocked");
+
+        check(BrowserLocalNetworkPolicy.isPrivateLanHost("192.168.1.1"), "192.168.1.1 is private");
+        check(BrowserLocalNetworkPolicy.isPrivateLanHost("10.0.0.1"), "10.0.0.1 is private");
+        check(BrowserLocalNetworkPolicy.isPrivateLanHost("172.16.0.1"), "172.16.0.1 is private");
+        check(BrowserLocalNetworkPolicy.isPrivateLanHost("172.31.255.254"), "172.31.x.x is private");
+        check(!BrowserLocalNetworkPolicy.isPrivateLanHost("172.32.0.1"), "172.32.0.1 is public");
+        check(BrowserLocalNetworkPolicy.isPrivateLanHost("router.local"), ".local is private");
+        check(BrowserLocalNetworkPolicy.isPrivateLanUrl("https://192.168.1.1:8443/login"), "router https url is private");
+        check(!BrowserLocalNetworkPolicy.isPrivateLanHost("192.168.1.1.evil.com"), "spoofed lan host rejected");
+        check(!BrowserLocalNetworkPolicy.isPrivateLanUrl("https://accounts.google.com"), "google is public");
+
+        check("http://192.168.1.1".equals(BrowserUrlPolicy.normalizeHttpUrl("192.168.1.1")), "router IP defaults to http");
+        check("http://10.0.0.1:8080/status".equals(BrowserUrlPolicy.normalizeHttpUrl("10.0.0.1:8080/status")), "lan IP port defaults to http");
+        check("https://tiktok.com".equals(BrowserUrlPolicy.normalizeHttpUrl("tiktok.com")), "public domain defaults to https");
     }
 
     private static void check(boolean condition, String label) {

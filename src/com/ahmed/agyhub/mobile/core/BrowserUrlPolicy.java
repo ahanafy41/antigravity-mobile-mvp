@@ -24,8 +24,13 @@ public final class BrowserUrlPolicy {
             if (!isHostWithPort(before, s, colon)) return null;
         }
         if (s.indexOf(' ') >= 0) return null;
-        String full = (isLoopbackPrefix(lower) ? "http://" : "https://") + s;
+        String full = (shouldDefaultToHttp(s) ? "http://" : "https://") + s;
         return hasValidHost(full) ? full : null;
+    }
+
+    private static boolean shouldDefaultToHttp(String rawWithoutScheme) {
+        String host = BrowserLocalNetworkPolicy.extractNormalizedHost(rawWithoutScheme);
+        return BrowserLocalNetworkPolicy.isPrivateLanHost(host);
     }
 
     private static boolean hasControlChars(String s) {

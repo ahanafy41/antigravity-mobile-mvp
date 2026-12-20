@@ -1,6 +1,9 @@
 package com.ahmed.agyhub.mobile.browser;
 
 import android.graphics.Bitmap;
+import android.net.http.SslError;
+import android.os.Message;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -16,12 +19,20 @@ final class InAppBrowserClients {
         void onFinish(String url, String title);
         void onError(String message);
         void onTitle(String title);
+        void onSslError(SslErrorHandler handler, SslError error);
+        boolean onCreateWindow(Message resultMsg);
+        void onCloseWindow();
     }
 
     private InAppBrowserClients() {}
 
     static void attach(WebView webView, Hooks hooks) {
-        webView.setWebViewClient(new WebViewClient() {
+        webView.setWebViewClient(buildWebViewClient(hooks));
+        webView.setWebChromeClient(buildWebChromeClient(hooks));
+    }
+
+    private static WebViewClient buildWebViewClient(Hooks hooks) {
+        return new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 String u = req != null && req.getUrl() != null ? req.getUrl().toString() : "";
                 return BrowserUrlPolicy.normalizeHttpUrl(u) == null;
@@ -37,11 +48,23 @@ final class InAppBrowserClients {
                 String msg = err != null && err.getDescription() != null ? err.getDescription().toString() : "Load error";
                 hooks.onError(msg);
             }
-        });
-        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError err) {
+                hooks.onSslError(h, err);
+            }
+        };
+    }
+
+    private static WebChromeClient buildWebChromeClient(Hooks hooks) {
+        return new WebChromeClient() {
             @Override public void onReceivedTitle(WebView v, String t) {
                 if (t != null) hooks.onTitle(t);
             }
-        });
+            @Override public boolean onCreateWindow(WebView v, boolean isDlg, boolean isUser, Message msg) {
+                return hooks.onCreateWindow(msg);
+            }
+            @Override public void onCloseWindow(WebView window) {
+                hooks.onCloseWindow();
+            }
+        };
     }
 }
