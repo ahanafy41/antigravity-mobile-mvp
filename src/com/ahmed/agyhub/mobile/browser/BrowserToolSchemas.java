@@ -78,6 +78,7 @@ public final class BrowserToolSchemas {
         tools.put(BridgeJson.makeToolSchema("android_browser_nav",
                 "Check status, navigate back/forward/reload, toggle desktop mode, show tab, or clear session.",
                 navP, new JSONArray()));
+        BrowserExtraSchemas.append(tools);
     }
 
     private static JSONObject s(String d) throws JSONException { return new JSONObject().put("type", "string").put("description", d); }

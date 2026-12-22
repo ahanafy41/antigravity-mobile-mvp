@@ -3,10 +3,14 @@ package com.ahmed.agyhub.mobile.browser;
 import android.graphics.Bitmap;
 import android.net.http.SslError;
 import android.os.Message;
+import android.webkit.ConsoleMessage;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import com.ahmed.agyhub.mobile.core.BrowserUrlPolicy;
@@ -22,6 +26,9 @@ final class InAppBrowserClients {
         void onSslError(SslErrorHandler handler, SslError error);
         boolean onCreateWindow(Message resultMsg);
         void onCloseWindow();
+        void onConsole(String level, String msg, int line);
+        void onHttpError(int status, String url, String method);
+        void onJsDialog(String type, String msg, String defVal, JsResult res);
     }
 
     private InAppBrowserClients() {}
@@ -48,6 +55,12 @@ final class InAppBrowserClients {
                 String msg = err != null && err.getDescription() != null ? err.getDescription().toString() : "Load error";
                 hooks.onError(msg);
             }
+            @Override public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse resp) {
+                int st = resp != null ? resp.getStatusCode() : 0;
+                String u = req != null && req.getUrl() != null ? req.getUrl().toString() : "";
+                String m = req != null && req.getMethod() != null ? req.getMethod() : "GET";
+                hooks.onHttpError(st, u, m);
+            }
             @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError err) {
                 hooks.onSslError(h, err);
             }
@@ -65,6 +78,15 @@ final class InAppBrowserClients {
             @Override public void onCloseWindow(WebView window) {
                 hooks.onCloseWindow();
             }
+            @Override public boolean onConsoleMessage(ConsoleMessage cm) {
+                if (cm == null) return false;
+                String lvl = cm.messageLevel() != null ? cm.messageLevel().name() : "LOG";
+                hooks.onConsole(lvl, cm.message() != null ? cm.message() : "", cm.lineNumber());
+                return true;
+            }
+            @Override public boolean onJsAlert(WebView v, String u, String m, JsResult r) { hooks.onJsDialog("alert", m, "", r); return true; }
+            @Override public boolean onJsConfirm(WebView v, String u, String m, JsResult r) { hooks.onJsDialog("confirm", m, "", r); return true; }
+            @Override public boolean onJsPrompt(WebView v, String u, String m, String def, JsPromptResult r) { hooks.onJsDialog("prompt", m, def, r); return true; }
         };
     }
 }

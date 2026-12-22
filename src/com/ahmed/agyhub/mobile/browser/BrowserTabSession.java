@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.net.http.SslError;
 import android.os.Message;
 import android.webkit.CookieManager;
+import android.webkit.JsResult;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebView;
 import com.ahmed.agyhub.mobile.core.BrowserTabPolicy;
@@ -21,6 +22,8 @@ public final class BrowserTabSession {
     public final WebView webView;
     private final String mobileUa;
     private final BrowserPopupManager popupManager;
+    public final BrowserDiagnosticsBuffer diagnostics = new BrowserDiagnosticsBuffer();
+    public final BrowserDialogState dialogState = new BrowserDialogState();
     public volatile String url = "";
     public volatile String title = "";
     public volatile String lastError = "";
@@ -36,6 +39,7 @@ public final class BrowserTabSession {
         this.webView = created.webView;
         this.mobileUa = created.mobileUa;
         setDesktopModeOnUi(desktopMode);
+        BrowserFileTransferHelper.attachDownloadListener(webView, diagnostics);
         InAppBrowserClients.attach(webView, createClientHooks(activity, events));
     }
 
@@ -60,6 +64,9 @@ public final class BrowserTabSession {
             @Override public void onSslError(SslErrorHandler h, SslError err) { BrowserLanSslHelper.handleSslError(activity, h, err); }
             @Override public boolean onCreateWindow(Message msg) { return popupManager.openPopup(msg); }
             @Override public void onCloseWindow() { popupManager.dismissPopup(); }
+            @Override public void onConsole(String l, String m, int ln) { diagnostics.addConsole(l, m, ln); }
+            @Override public void onHttpError(int st, String u, String m) { diagnostics.addHttpError(st, u, m); }
+            @Override public void onJsDialog(String t, String m, String d, JsResult r) { dialogState.onJsDialog(t, m, d, r); }
         };
     }
 
@@ -78,10 +85,13 @@ public final class BrowserTabSession {
         webView.clearHistory();
         CookieManager.getInstance().removeAllCookies(null);
         webView.loadUrl("about:blank");
+        diagnostics.clear();
+        dialogState.clear();
         url = ""; title = ""; lastError = ""; loading = false;
     }
 
     void destroyOnUi() {
+        dialogState.clear();
         popupManager.dismissPopup();
         webView.stopLoading();
         webView.destroy();

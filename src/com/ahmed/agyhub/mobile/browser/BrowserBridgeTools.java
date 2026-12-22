@@ -35,6 +35,8 @@ public final class BrowserBridgeTools {
             case "android_browser_eval": return handleEval(c, args, tabId);
             case "android_browser_screenshot": return handleScreenshot(c, args, tabId);
             case "android_browser_nav": return BrowserTabsBridgeHandler.handleNav(appCtx, c, args, tabId);
+            case "android_browser_wait": return BrowserInteractTools.handleWait(c, args, tabId);
+            case "android_browser_interact": return BrowserInteractTools.handleInteract(c, args, tabId);
             default: return BridgeJson.err("Unknown browser tool: " + name);
         }
     }
