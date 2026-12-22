@@ -46,7 +46,6 @@ public final class PluginStoreManager {
             if (cb != null) cb.onProgress("جاري فك الإضافة وضبط الصلاحيات...");
             File targetDir = new File(getPluginsDir(ctx), entry.id);
             PluginZipExtractor.extractZip(tmpZip, targetDir);
-            registerMcpIfPresent(ctx, targetDir);
             if (cb != null) cb.onProgress("تم تثبيت وتفعيل " + entry.displayName + " بنجاح!");
         } finally { tmpZip.delete(); }
     }
@@ -65,20 +64,6 @@ public final class PluginStoreManager {
         }
         McpConfigManager.removeServer(ctx, pluginId);
         PluginZipExtractor.deleteRecursive(targetDir);
-    }
-
-    private static void registerMcpIfPresent(Context ctx, File pluginDir) throws Exception {
-        File mcpFile = new File(pluginDir, "mcp_config.json");
-        if (!mcpFile.exists()) return;
-        String raw = readFileText(mcpFile).replace("/data/user/0/com.agy/files", "/root");
-        JSONObject servers = new JSONObject(raw).optJSONObject("mcpServers");
-        if (servers == null) return;
-        Iterator<String> keys = servers.keys();
-        while (keys.hasNext()) {
-            String name = keys.next();
-            JSONObject obj = servers.optJSONObject(name);
-            if (obj != null) { obj.put("disabled", false); McpConfigManager.upsertRawServer(ctx, name, obj); }
-        }
     }
 
     private static String readFileText(File f) throws IOException {

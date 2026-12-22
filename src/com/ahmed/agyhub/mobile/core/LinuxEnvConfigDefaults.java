@@ -40,6 +40,12 @@ public final class LinuxEnvConfigDefaults {
                 + "## Runtime Constraints\n"
                 + "- Architecture: `aarch64` inside Android `proot` (no systemd or Docker daemon).\n"
                 + "- Non-interactive pagers (`PAGER=cat`, `GIT_PAGER=cat`) and `MAKEFLAGS=-j2` "
-                + "are preconfigured to avoid hangs and OOM kills.\n";
+                + "are preconfigured to avoid hangs and OOM kills.\n"
+                + "- Storage I/O: work inside `/root/workspace`; avoid heavy I/O or `git` on "
+                + "`/sdcard` (~21x slower via FUSE+proot).\n"
+                + "- Processes: use `ps -eo pid,ppid,pcpu,pmem,rss,comm` instead of `ps aux` "
+                + "inside `proot`.\n"
+                + "- Android Bridge: prefer direct `android-bridge` MCP tools when available "
+                + "before falling back to `agy-android`.\n";
     }
 }

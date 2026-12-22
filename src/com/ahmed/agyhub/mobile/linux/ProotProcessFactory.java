@@ -2,8 +2,6 @@ package com.ahmed.agyhub.mobile.linux;
 
 import android.content.Context;
 import android.os.Environment;
-import android.system.ErrnoException;
-import android.system.Os;
 import com.ahmed.agyhub.mobile.LinuxEnv;
 import java.io.BufferedReader;
 import java.io.File;
@@ -35,12 +33,17 @@ public final class ProotProcessFactory {
         args.add("-b"); args.add(LinuxPaths.getPersistentSshDir(ctx).getAbsolutePath() + ":/root/.ssh");
         args.add("-b"); args.add(LinuxPaths.getLinuxTmpDir(ctx).getAbsolutePath() + ":/tmp");
         args.add("-b"); args.add(LinuxPaths.getLinuxShmDir(ctx).getAbsolutePath() + ":/dev/shm");
-        bindStorage(ctx, rootfs, ws, args);
+        bindStorage(ctx, rootfs, args);
         args.add("-w"); args.add(cwdInLinux != null ? cwdInLinux : "/root/workspace");
         for (String c : command) args.add(c);
 
         ProcessBuilder pb = new ProcessBuilder(args);
         pb.directory(ctx.getFilesDir()); pb.redirectErrorStream(true);
+        configureEnvironment(pb, libDir, prootTmp);
+        return pb;
+    }
+
+    private static void configureEnvironment(ProcessBuilder pb, String libDir, File prootTmp) {
         Map<String, String> env = pb.environment();
         env.remove("LD_LIBRARY_PATH"); env.remove("LD_PRELOAD");
         env.put("PROOT_TMP_DIR", prootTmp.getAbsolutePath());
@@ -52,17 +55,14 @@ public final class ProotProcessFactory {
         env.put("DEBIAN_FRONTEND", "noninteractive");
         com.ahmed.agyhub.mobile.core.LinuxEnvConfigDefaults.applyProotEnv(env);
         env.put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin");
-        return pb;
     }
 
-    private static void bindStorage(Context ctx, File rootfs, File ws, List<String> args) {
+    private static void bindStorage(Context ctx, File rootfs, List<String> args) {
         File sd = Environment.getExternalStorageDirectory();
         if (sd != null && sd.exists()) {
             new File(rootfs, "sdcard").mkdirs(); new File(rootfs, "storage/emulated/0").mkdirs();
             args.add("-b"); args.add(sd.getAbsolutePath() + ":/sdcard");
             args.add("-b"); args.add(sd.getAbsolutePath() + ":/storage/emulated/0");
-            File link = new File(ws, "sdcard");
-            if (!link.exists()) try { Os.symlink("/sdcard", link.getAbsolutePath()); } catch (ErrnoException ignored) {}
         }
         List<File> rem = RemovableStorageFinder.getRemovableStorageDirs(ctx);
         for (int i = 0; i < rem.size(); i++) {
@@ -70,10 +70,6 @@ public final class ProotProcessFactory {
             new File(rootfs, rp.startsWith("/") ? rp.substring(1) : rp).mkdirs();
             new File(rootfs, shortM.substring(1)).mkdirs();
             args.add("-b"); args.add(rp + ":" + rp); args.add("-b"); args.add(rp + ":" + shortM);
-            if (i == 0) {
-                File link = new File(ws, "ext_sd");
-                if (!link.exists()) try { Os.symlink("/ext_sd", link.getAbsolutePath()); } catch (ErrnoException ignored) {}
-            }
         }
     }
 
